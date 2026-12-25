@@ -17,6 +17,7 @@ class GroupLayer extends RenderableLayer<Group> {
     required super.parent,
     required super.map,
     required super.destTileSize,
+    super.filterQuality,
   });
 
   @override
@@ -44,6 +45,13 @@ class GroupLayer extends RenderableLayer<Group> {
   void update(double dt) {
     for (final child in children) {
       child.update(dt);
+    }
+  }
+
+  @override
+  void onOpacityChanged() {
+    for (final child in children) {
+      child.onOpacityChanged();
     }
   }
 }

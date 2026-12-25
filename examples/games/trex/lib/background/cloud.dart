@@ -1,21 +1,17 @@
 import 'package:flame/components.dart';
+import 'package:flame/extensions.dart';
 import 'package:trex_game/background/cloud_manager.dart';
-import 'package:trex_game/random_extension.dart';
 import 'package:trex_game/trex_game.dart';
 
 class Cloud extends SpriteComponent
-    with ParentIsA<CloudManager>, HasGameRef<TRexGame> {
+    with ParentIsA<CloudManager>, HasGameReference<TRexGame> {
   Cloud({required Vector2 position})
-      : cloudGap = random.fromRange(
-          minCloudGap,
-          maxCloudGap,
-        ),
-        super(
-          position: position,
-          size: initialSize,
-        );
+    : super(
+        position: position,
+        size: initialSize,
+      );
 
-  static Vector2 initialSize = Vector2(92.0, 28.0);
+  static final Vector2 initialSize = Vector2(92.0, 28.0);
 
   static const double maxCloudGap = 400.0;
   static const double minCloudGap = 100.0;
@@ -23,12 +19,15 @@ class Cloud extends SpriteComponent
   static const double maxSkyLevel = 71.0;
   static const double minSkyLevel = 30.0;
 
-  final double cloudGap;
+  late final double cloudGap = game.random.nextDoubleBetween(
+    minCloudGap,
+    maxCloudGap,
+  );
 
   @override
   Future<void> onLoad() async {
     sprite = Sprite(
-      gameRef.spriteImage,
+      game.spriteImage,
       srcPosition: Vector2(166.0, 2.0),
       srcSize: initialSize,
     );
@@ -54,8 +53,9 @@ class Cloud extends SpriteComponent
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    y = ((absolutePosition.y / 2 - (maxSkyLevel - minSkyLevel)) +
-            random.fromRange(minSkyLevel, maxSkyLevel)) -
+    y =
+        ((absolutePosition.y / 2 - (maxSkyLevel - minSkyLevel)) +
+            game.random.nextDoubleBetween(minSkyLevel, maxSkyLevel)) -
         absolutePositionOf(absoluteTopLeftPosition).y;
   }
 }

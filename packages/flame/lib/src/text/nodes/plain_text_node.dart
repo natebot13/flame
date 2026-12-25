@@ -1,17 +1,15 @@
-import 'package:flame/src/text/elements/text_element.dart';
-import 'package:flame/src/text/formatters/text_formatter.dart';
-import 'package:flame/src/text/nodes/text_node.dart';
-import 'package:flame/src/text/styles/document_style.dart';
-import 'package:flame/src/text/styles/flame_text_style.dart';
+import 'package:flame/src/text/nodes/inline_text_node.dart';
+import 'package:flame/text.dart';
 
-class PlainTextNode extends TextNode {
+/// An [InlineTextNode] representing plain text.
+class PlainTextNode extends InlineTextNode {
   PlainTextNode(this.text);
 
   final String text;
 
   @override
-  void fillStyles(DocumentStyle stylesheet, FlameTextStyle parentTextStyle) {
-    textStyle = parentTextStyle;
+  void fillStyles(DocumentStyle stylesheet, InlineTextStyle parentTextStyle) {
+    style = parentTextStyle;
   }
 
   @override
@@ -20,11 +18,11 @@ class PlainTextNode extends TextNode {
 
 class _PlainTextLayoutBuilder extends TextNodeLayoutBuilder {
   _PlainTextLayoutBuilder(this.node)
-      : formatter = node.textStyle.asTextFormatter(),
-        words = node.text.split(' ');
+    : renderer = node.style.asTextRenderer(),
+      words = node.text.split(' ');
 
   final PlainTextNode node;
-  final TextFormatter formatter;
+  final TextRenderer renderer;
   final List<String> words;
   int index0 = 0;
   int index1 = 1;
@@ -33,12 +31,16 @@ class _PlainTextLayoutBuilder extends TextNodeLayoutBuilder {
   bool get isDone => index1 > words.length;
 
   @override
-  TextElement? layOutNextLine(double availableWidth) {
-    TextElement? tentativeLine;
+  InlineTextElement? layOutNextLine(
+    double availableWidth, {
+    required bool isStartOfLine,
+  }) {
+    InlineTextElement? tentativeLine;
     int? tentativeIndex0;
     while (index1 <= words.length) {
-      final textPiece = words.sublist(index0, index1).join(' ');
-      final formattedPiece = formatter.format(textPiece);
+      final prependSpace = index0 == 0 || isStartOfLine ? '' : ' ';
+      final textPiece = prependSpace + words.sublist(index0, index1).join(' ');
+      final formattedPiece = renderer.format(textPiece);
       if (formattedPiece.metrics.width > availableWidth) {
         break;
       } else {

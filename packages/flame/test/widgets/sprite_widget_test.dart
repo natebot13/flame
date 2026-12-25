@@ -1,3 +1,4 @@
+import 'package:flame/components.dart';
 import 'package:flame/flame.dart';
 import 'package:flame/widgets.dart';
 import 'package:flame_test/flame_test.dart';
@@ -51,5 +52,133 @@ Future<void> main() async {
         expect(spriteWidgetFinder, findsOneWidget);
       },
     );
+
+    group('when the sprite changes', () {
+      testWidgets('updates the sprite widget', (tester) async {
+        const imagePath = 'test_path_2';
+        Flame.images.add(imagePath, await generateImage(100, 100));
+
+        var flag = false;
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, setState) {
+              return MaterialApp(
+                home: Scaffold(
+                  body: SizedBox(
+                    height: 200,
+                    width: 200,
+                    child: Wrap(
+                      children: [
+                        ElevatedButton(
+                          onPressed: () {
+                            setState(() {
+                              flag = !flag;
+                            });
+                          },
+                          child: const Text('Change sprite'),
+                        ),
+                        SpriteWidget.asset(
+                          path: imagePath,
+                          srcPosition: flag ? Vector2(10, 10) : Vector2(0, 0),
+                          loadingBuilder: (_) => const LoadingWidget(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        var internalSpriteWidgetFinder = tester.widget<InternalSpriteWidget>(
+          find.byType(InternalSpriteWidget),
+        );
+
+        expect(internalSpriteWidgetFinder.sprite.srcPosition, Vector2(0, 0));
+
+        await tester.tap(find.byType(ElevatedButton));
+        await tester.pumpAndSettle();
+
+        internalSpriteWidgetFinder = tester.widget<InternalSpriteWidget>(
+          find.byType(InternalSpriteWidget),
+        );
+
+        expect(internalSpriteWidgetFinder.sprite.srcPosition, Vector2(10, 10));
+      });
+    });
+
+    group('size parameter', () {
+      testWidgets('when null, does not wrap in SizedBox', (tester) async {
+        final sprite = Sprite(image);
+
+        await tester.pumpWidget(SpriteWidget(sprite: sprite));
+        await tester.pump();
+
+        // Check that InternalSpriteWidget is not wrapped in a SizedBox
+        final internalWidgetFinder = find.byType(InternalSpriteWidget);
+        final sizedBoxAncestor = find.ancestor(
+          of: internalWidgetFinder,
+          matching: find.byType(SizedBox),
+        );
+        expect(sizedBoxAncestor, findsNothing);
+      });
+
+      testWidgets('when provided, wraps in SizedBox with correct size', (
+        tester,
+      ) async {
+        final sprite = Sprite(image);
+        const customSize = Size(100, 200);
+
+        await tester.pumpWidget(
+          SpriteWidget(
+            sprite: sprite,
+            size: customSize,
+          ),
+        );
+        await tester.pump();
+
+        // Find SizedBox that is an ancestor of InternalSpriteWidget
+        final internalWidgetFinder = find.byType(InternalSpriteWidget);
+        final sizedBoxFinder = find.ancestor(
+          of: internalWidgetFinder,
+          matching: find.byType(SizedBox),
+        );
+        expect(sizedBoxFinder, findsOneWidget);
+
+        final sizedBox = tester.widget<SizedBox>(sizedBoxFinder);
+        expect(sizedBox.width, customSize.width);
+        expect(sizedBox.height, customSize.height);
+      });
+
+      testWidgets('asset constructor respects size parameter', (tester) async {
+        const imagePath = 'test_path_size';
+        Flame.images.add(imagePath, image);
+        const customSize = Size(150, 250);
+
+        await tester.pumpWidget(
+          SpriteWidget.asset(
+            path: imagePath,
+            size: customSize,
+          ),
+        );
+
+        await tester.pump();
+
+        // Find SizedBox that is an ancestor of InternalSpriteWidget
+        final internalWidgetFinder = find.byType(InternalSpriteWidget);
+        final sizedBoxFinder = find.ancestor(
+          of: internalWidgetFinder,
+          matching: find.byType(SizedBox),
+        );
+        expect(sizedBoxFinder, findsOneWidget);
+
+        final sizedBox = tester.widget<SizedBox>(sizedBoxFinder);
+        expect(sizedBox.width, customSize.width);
+        expect(sizedBox.height, customSize.height);
+      });
+    });
   });
 }

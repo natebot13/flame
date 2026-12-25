@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:flame/cache.dart';
 import 'package:flame/components.dart';
 import 'package:flame/extensions.dart';
 import 'package:flame/flame.dart';
-import 'package:flame/game.dart';
+import 'package:flame/rendering.dart';
+import 'package:flame_tiled/src/extensions.dart';
 import 'package:flame_tiled/src/flame_tsx_provider.dart';
-import 'package:flame_tiled/src/mutable_transform.dart';
 import 'package:flame_tiled/src/renderable_layers/group_layer.dart';
 import 'package:flame_tiled/src/renderable_layers/renderable_layer.dart';
 import 'package:flame_tiled/src/renderable_layers/tile_layers/tile_layer.dart';
@@ -16,6 +17,9 @@ import 'package:flame_tiled/src/tile_stack.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:tiled/tiled.dart';
+
+Paint _defaultLayerPaintFactory(double opacity) =>
+    Paint()..color = Color.fromRGBO(255, 255, 255, opacity);
 
 /// {@template _renderable_tiled_map}
 /// This is a wrapper over Tiled's [TiledMap] which can be rendered to a
@@ -31,8 +35,8 @@ import 'package:tiled/tiled.dart';
 ///  - [Layer.opacity]
 ///  - [Layer.offsetX]
 ///  - [Layer.offsetY]
-///  - [Layer.parallaxX] (only supported if [Camera] is supplied)
-///  - [Layer.parallaxY] (only supported if [Camera] is supplied)
+///  - [Layer.parallaxX] (only supported if a [CameraComponent] is supplied)
+///  - [Layer.parallaxY] (only supported if a [CameraComponent] is supplied)
 ///
 /// {@endtemplate}
 class RenderableTiledMap {
@@ -64,12 +68,10 @@ class RenderableTiledMap {
   }) {
     _refreshCache();
 
-    final backgroundColor = map.backgroundColor;
+    final backgroundColor = map.backgroundColor?.toColor();
     if (backgroundColor != null) {
       _backgroundPaint = Paint();
-      _backgroundPaint!.color = Color(
-        int.parse(backgroundColor.replaceFirst('#', ''), radix: 16),
-      );
+      _backgroundPaint!.color = backgroundColor;
     } else {
       _backgroundPaint = null;
     }
@@ -88,7 +90,24 @@ class RenderableTiledMap {
     return map.layers[layerId].visible;
   }
 
-  /// Changes the Gid of the corresponding layer at the given position,
+  /// Changes the opacity of the layer at [layerIndex] to [opacity].
+  ///
+  /// [opacity] must be between 0.0 (fully transparent) and 1.0 (fully opaque).
+  void setLayerOpacity(int layerIndex, {required double opacity}) {
+    assert(
+      opacity >= 0.0 && opacity <= 1.0,
+      'opacity must be between 0.0 and 1.0',
+    );
+    final renderableLayer = renderableLayers[layerIndex];
+    renderableLayer.opacity = opacity;
+  }
+
+  /// Gets the opacity of the layer at [layerIndex].
+  double getLayerOpacity(int layerIndex) {
+    return renderableLayers[layerIndex].opacity;
+  }
+
+  /// Changes the Gid of the corresponding layer at the given layerId,
   /// if different
   void setTileData({
     required int layerId,
@@ -96,7 +115,7 @@ class RenderableTiledMap {
     required int y,
     required Gid gid,
   }) {
-    final layer = map.layers[layerId];
+    final layer = map.layers.firstWhereOrNull((layer) => layer.id == layerId);
     if (layer is TileLayer) {
       final td = layer.tileData;
       if (td != null) {
@@ -111,13 +130,49 @@ class RenderableTiledMap {
     }
   }
 
-  /// Gets the Gid  of the corresponding layer at the given position
+  /// Changes the Gid of the corresponding layer at the given position,
+  /// if different
+  void setTileDataByLayerIndex({
+    required int layerIndex,
+    required int x,
+    required int y,
+    required Gid gid,
+  }) {
+    final layer = map.layers[layerIndex];
+    if (layer is TileLayer) {
+      final td = layer.tileData;
+      if (td != null) {
+        if (td[y][x].tile != gid.tile ||
+            td[y][x].flips.horizontally != gid.flips.horizontally ||
+            td[y][x].flips.vertically != gid.flips.vertically ||
+            td[y][x].flips.diagonally != gid.flips.diagonally) {
+          td[y][x] = gid;
+          _refreshCache();
+        }
+      }
+    }
+  }
+
+  /// Gets the Gid  of the corresponding layer at the given layerId
   Gid? getTileData({
     required int layerId,
     required int x,
     required int y,
   }) {
-    final layer = map.layers[layerId];
+    final layer = map.layers.firstWhereOrNull((layer) => layer.id == layerId);
+    if (layer is TileLayer) {
+      return layer.tileData?[y][x];
+    }
+    return null;
+  }
+
+  /// Gets the Gid  of the corresponding layer at the given position
+  Gid? getTileDataByLayerIndex({
+    required int layerIndex,
+    required int x,
+    required int y,
+  }) {
+    final layer = map.layers[layerIndex];
     if (layer is TileLayer) {
       return layer.tileData?[y][x];
     }
@@ -172,7 +227,8 @@ class RenderableTiledMap {
             y,
             named: named,
             ids: ids,
-            all: all ||
+            all:
+                all ||
                 named.contains(layer.layer.name) ||
                 ids.contains(layer.layer.id),
           ),
@@ -194,7 +250,10 @@ class RenderableTiledMap {
 
   /// Parses a file returning a [RenderableTiledMap].
   ///
-  /// NOTE: this method looks for files under the path "assets/tiles/".
+  /// {@template renderable_tile_prefix_path}
+  /// This method looks for files under the path "assets/tiles/" by default.
+  /// This can be changed by providing a different path to [prefix].
+  /// {@endtemplate}
   ///
   /// {@template renderable_tile_map_factory}
   /// By default, [FlameTileLayer] renders flipped tiles if they exist.
@@ -203,44 +262,89 @@ class RenderableTiledMap {
   static Future<RenderableTiledMap> fromFile(
     String fileName,
     Vector2 destTileSize, {
+    double? atlasMaxX,
+    double? atlasMaxY,
+    String prefix = 'assets/tiles/',
     CameraComponent? camera,
     bool? ignoreFlip,
     Images? images,
     AssetBundle? bundle,
+    bool Function(Tileset)? tsxPackingFilter,
+    bool useAtlas = true,
+    Paint Function(double opacity)? layerPaintFactory,
+    double atlasPackingSpacingX = 0,
+    double atlasPackingSpacingY = 0,
+    String? package,
   }) async {
-    final contents = await Flame.bundle.loadString('assets/tiles/$fileName');
+    assert(
+      !fileName.contains(RegExp(r'[/\\]')),
+      'fileName should not contain path separators, use prefix to specify a '
+      'path.',
+    );
+    final fullPrefix = package == null ? prefix : 'packages/$package/$prefix';
+    final contents = await (bundle ?? Flame.bundle).loadString(
+      '$fullPrefix$fileName',
+    );
     return fromString(
       contents,
       destTileSize,
+      atlasMaxX: atlasMaxX,
+      atlasMaxY: atlasMaxY,
+      prefix: fullPrefix,
       camera: camera,
       ignoreFlip: ignoreFlip,
       images: images,
       bundle: bundle,
+      tsxPackingFilter: tsxPackingFilter,
+      useAtlas: useAtlas,
+      layerPaintFactory: layerPaintFactory ?? _defaultLayerPaintFactory,
+      atlasPackingSpacingX: atlasPackingSpacingX,
+      atlasPackingSpacingY: atlasPackingSpacingY,
+      package: package,
     );
   }
 
   /// Parses a string returning a [RenderableTiledMap].
   ///
+  /// {@macro renderable_tile_prefix_path}
+  ///
   /// {@macro renderable_tile_map_factory}
   static Future<RenderableTiledMap> fromString(
     String contents,
     Vector2 destTileSize, {
+    double? atlasMaxX,
+    double? atlasMaxY,
+    String prefix = 'assets/tiles/',
     CameraComponent? camera,
     bool? ignoreFlip,
     Images? images,
     AssetBundle? bundle,
+    bool Function(Tileset)? tsxPackingFilter,
+    bool useAtlas = true,
+    Paint Function(double opacity)? layerPaintFactory,
+    double atlasPackingSpacingX = 0,
+    double atlasPackingSpacingY = 0,
+    String? package,
   }) async {
     final map = await TiledMap.fromString(
       contents,
-      (key) => FlameTsxProvider.parse(key, bundle),
+      (key) => FlameTsxProvider.parse(key, bundle, prefix),
     );
     return fromTiledMap(
       map,
       destTileSize,
+      atlasMaxX: atlasMaxX,
+      atlasMaxY: atlasMaxY,
       camera: camera,
       ignoreFlip: ignoreFlip,
       images: images,
       bundle: bundle,
+      tsxPackingFilter: tsxPackingFilter,
+      useAtlas: useAtlas,
+      layerPaintFactory: layerPaintFactory ?? _defaultLayerPaintFactory,
+      atlasPackingSpacingX: atlasPackingSpacingX,
+      atlasPackingSpacingY: atlasPackingSpacingY,
+      package: package,
     );
   }
 
@@ -250,10 +354,18 @@ class RenderableTiledMap {
   static Future<RenderableTiledMap> fromTiledMap(
     TiledMap map,
     Vector2 destTileSize, {
+    double? atlasMaxX,
+    double? atlasMaxY,
     CameraComponent? camera,
     bool? ignoreFlip,
     Images? images,
     AssetBundle? bundle,
+    bool Function(Tileset)? tsxPackingFilter,
+    bool useAtlas = true,
+    Paint Function(double opacity)? layerPaintFactory,
+    double atlasPackingSpacingX = 0,
+    double atlasPackingSpacingY = 0,
+    String? package,
   }) async {
     // We're not going to load animation frames that are never referenced; but
     // we do supply the common cache for all layers in this map, and maintain
@@ -271,9 +383,21 @@ class RenderableTiledMap {
       destTileSize,
       camera,
       animationFrames,
-      atlas: await TiledAtlas.fromTiledMap(map),
+      atlas: await TiledAtlas.fromTiledMap(
+        map,
+        maxX: atlasMaxX,
+        maxY: atlasMaxY,
+        images: images,
+        tsxPackingFilter: tsxPackingFilter,
+        useAtlas: useAtlas,
+        spacingX: atlasPackingSpacingX,
+        spacingY: atlasPackingSpacingY,
+        package: package,
+      ),
       ignoreFlip: ignoreFlip,
       images: images,
+      layerPaintFactory: layerPaintFactory ?? _defaultLayerPaintFactory,
+      package: package,
     );
 
     return RenderableTiledMap(
@@ -293,9 +417,11 @@ class RenderableTiledMap {
     CameraComponent? camera,
     Map<Tile, TileFrames> animationFrames, {
     required TiledAtlas atlas,
+    required Paint Function(double opacity) layerPaintFactory,
     bool? ignoreFlip,
     Images? images,
-  }) async {
+    String? package,
+  }) {
     final visibleLayers = layers.where((layer) => layer.visible);
 
     final layerLoaders = visibleLayers.map((layer) async {
@@ -309,6 +435,8 @@ class RenderableTiledMap {
         atlas: atlas,
         ignoreFlip: ignoreFlip,
         images: images,
+        layerPaintFactory: layerPaintFactory,
+        package: package,
       );
 
       if (layer is Group && renderableLayer is GroupLayer) {
@@ -322,6 +450,8 @@ class RenderableTiledMap {
           atlas: atlas,
           ignoreFlip: ignoreFlip,
           images: images,
+          layerPaintFactory: layerPaintFactory,
+          package: package,
         );
       }
 
@@ -348,7 +478,7 @@ class RenderableTiledMap {
   /// Renders each renderable layer in the same order specified by the Tiled map
   void render(Canvas c) {
     if (_backgroundPaint != null) {
-      c.drawPaint(_backgroundPaint!);
+      c.drawPaint(_backgroundPaint);
     }
 
     // Paint each layer in reverse order, because the last layers should be

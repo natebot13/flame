@@ -1,8 +1,8 @@
 import 'package:flame/components.dart';
 import 'package:flame/extensions.dart';
+import 'package:flame/rendering.dart';
 import 'package:flame_tiled/flame_tiled.dart';
 import 'package:flame_tiled/src/mutable_rect.dart';
-import 'package:flame_tiled/src/mutable_transform.dart';
 import 'package:flame_tiled/src/renderable_layers/group_layer.dart';
 import 'package:flame_tiled/src/renderable_layers/renderable_layer.dart';
 import 'package:flame_tiled/src/renderable_layers/tile_layers/hexagonal_tile_layer.dart';
@@ -10,7 +10,6 @@ import 'package:flame_tiled/src/renderable_layers/tile_layers/isometric_tile_lay
 import 'package:flame_tiled/src/renderable_layers/tile_layers/orthogonal_tile_layer.dart';
 import 'package:flame_tiled/src/renderable_layers/tile_layers/staggered_tile_layer.dart';
 import 'package:flame_tiled/src/tile_animation.dart';
-import 'package:flame_tiled/src/tile_atlas.dart';
 import 'package:flutter/painting.dart';
 import 'package:meta/meta.dart';
 
@@ -34,12 +33,13 @@ import 'package:meta/meta.dart';
 /// {@endtemplate}
 @internal
 abstract class FlameTileLayer extends RenderableLayer<TileLayer> {
-  late final _layerPaint = Paint();
+  late Paint _layerPaint;
   final TiledAtlas tiledAtlas;
   late List<List<MutableRSTransform?>> transforms;
   final animations = <TileAnimation>[];
   final Map<Tile, TileFrames> animationFrames;
   final bool ignoreFlip;
+  Paint Function(double opacity) layerPaintFactory;
 
   FlameTileLayer({
     required super.layer,
@@ -49,8 +49,15 @@ abstract class FlameTileLayer extends RenderableLayer<TileLayer> {
     required this.tiledAtlas,
     required this.animationFrames,
     required this.ignoreFlip,
+    required this.layerPaintFactory,
+    super.filterQuality,
   }) {
-    _layerPaint.color = Color.fromRGBO(255, 255, 255, opacity);
+    _layerPaint = layerPaintFactory(opacity);
+  }
+
+  @override
+  void onOpacityChanged() {
+    _layerPaint = layerPaintFactory(opacity);
   }
 
   /// {@macro flame_tile_layer}
@@ -61,57 +68,62 @@ abstract class FlameTileLayer extends RenderableLayer<TileLayer> {
     required Vector2 destTileSize,
     required Map<Tile, TileFrames> animationFrames,
     required TiledAtlas atlas,
+    required Paint Function(double opacity) layerPaintFactory,
+    FilterQuality? filterQuality,
     bool? ignoreFlip,
   }) {
     ignoreFlip ??= false;
-
     final mapOrientation = map.orientation;
     if (mapOrientation == null) {
       throw StateError('Map orientation should be present');
     }
 
-    switch (mapOrientation) {
-      case MapOrientation.isometric:
-        return IsometricTileLayer(
-          layer: layer,
-          parent: parent,
-          map: map,
-          destTileSize: destTileSize,
-          tiledAtlas: atlas,
-          animationFrames: animationFrames,
-          ignoreFlip: ignoreFlip,
-        );
-      case MapOrientation.staggered:
-        return StaggeredTileLayer(
-          layer: layer,
-          parent: parent,
-          map: map,
-          destTileSize: destTileSize,
-          tiledAtlas: atlas,
-          animationFrames: animationFrames,
-          ignoreFlip: ignoreFlip,
-        );
-      case MapOrientation.hexagonal:
-        return HexagonalTileLayer(
-          layer: layer,
-          parent: parent,
-          map: map,
-          destTileSize: destTileSize,
-          tiledAtlas: atlas,
-          animationFrames: animationFrames,
-          ignoreFlip: ignoreFlip,
-        );
-      case MapOrientation.orthogonal:
-        return OrthogonalTileLayer(
-          layer: layer,
-          parent: parent,
-          map: map,
-          destTileSize: destTileSize,
-          tiledAtlas: atlas,
-          animationFrames: animationFrames,
-          ignoreFlip: ignoreFlip,
-        );
-    }
+    return switch (mapOrientation) {
+      MapOrientation.isometric => IsometricTileLayer(
+        layer: layer,
+        parent: parent,
+        map: map,
+        destTileSize: destTileSize,
+        tiledAtlas: atlas,
+        animationFrames: animationFrames,
+        ignoreFlip: ignoreFlip,
+        filterQuality: filterQuality,
+        layerPaintFactory: layerPaintFactory,
+      ),
+      MapOrientation.staggered => StaggeredTileLayer(
+        layer: layer,
+        parent: parent,
+        map: map,
+        destTileSize: destTileSize,
+        tiledAtlas: atlas,
+        animationFrames: animationFrames,
+        ignoreFlip: ignoreFlip,
+        filterQuality: filterQuality,
+        layerPaintFactory: layerPaintFactory,
+      ),
+      MapOrientation.hexagonal => HexagonalTileLayer(
+        layer: layer,
+        parent: parent,
+        map: map,
+        destTileSize: destTileSize,
+        tiledAtlas: atlas,
+        animationFrames: animationFrames,
+        ignoreFlip: ignoreFlip,
+        filterQuality: filterQuality,
+        layerPaintFactory: layerPaintFactory,
+      ),
+      MapOrientation.orthogonal => OrthogonalTileLayer(
+        layer: layer,
+        parent: parent,
+        map: map,
+        destTileSize: destTileSize,
+        tiledAtlas: atlas,
+        animationFrames: animationFrames,
+        ignoreFlip: ignoreFlip,
+        filterQuality: filterQuality,
+        layerPaintFactory: layerPaintFactory,
+      ),
+    };
   }
 
   @override

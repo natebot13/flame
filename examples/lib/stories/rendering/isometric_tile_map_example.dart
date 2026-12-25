@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
 import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
 import 'package:flame/input.dart';
@@ -18,17 +19,17 @@ class IsometricTileMapExample extends FlameGame with MouseMovementDetector {
   static const srcTileSize = 32.0;
   static const destTileSize = scale * srcTileSize;
 
-  static const halfSize = true;
-  static const tileHeight = scale * (halfSize ? 8.0 : 16.0);
-  static const suffix = halfSize ? '-short' : '';
-
   final originColor = Paint()..color = const Color(0xFFFF00FF);
   final originColor2 = Paint()..color = const Color(0xFFAA55FF);
+
+  final bool halfSize;
+  late final tileHeight = scale * (halfSize ? 8.0 : 16.0);
+  late final suffix = halfSize ? '-short' : '';
 
   late IsometricTileMapComponent base;
   late Selector selector;
 
-  IsometricTileMapExample();
+  IsometricTileMapExample({required this.halfSize});
 
   @override
   Future<void> onLoad() async {
@@ -64,7 +65,7 @@ class IsometricTileMapExample extends FlameGame with MouseMovementDetector {
     super.render(canvas);
     canvas.renderPoint(topLeft, size: 5, paint: originColor);
     canvas.renderPoint(
-      topLeft.clone()..y -= tileHeight,
+      base.position + base.getBlockCenterPosition(const Block(0, 0)),
       size: 5,
       paint: originColor2,
     );
@@ -72,7 +73,7 @@ class IsometricTileMapExample extends FlameGame with MouseMovementDetector {
 
   @override
   void onMouseMove(PointerHoverInfo info) {
-    final screenPosition = info.eventPosition.game;
+    final screenPosition = info.eventPosition.widget;
     final block = base.getBlock(screenPosition);
     selector.show = base.containsBlock(block);
     selector.position.setFrom(topLeft + base.getBlockRenderPosition(block));
@@ -83,10 +84,10 @@ class Selector extends SpriteComponent {
   bool show = true;
 
   Selector(double s, Image image)
-      : super(
-          sprite: Sprite(image, srcSize: Vector2.all(32.0)),
-          size: Vector2.all(s),
-        );
+    : super(
+        sprite: Sprite(image, srcSize: Vector2.all(32.0)),
+        size: Vector2.all(s),
+      );
 
   @override
   void render(Canvas canvas) {

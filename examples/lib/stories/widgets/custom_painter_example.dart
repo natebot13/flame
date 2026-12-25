@@ -1,10 +1,10 @@
 import 'package:dashbook/dashbook.dart';
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
 import 'package:flame/game.dart';
-import 'package:flame/input.dart';
 import 'package:flutter/material.dart';
 
-class CustomPainterExample extends FlameGame with TapDetector {
+class CustomPainterExample extends FlameGame with TapCallbacks {
   static const description = '''
     Example demonstration of how to use the CustomPainterComponent.
 
@@ -19,7 +19,7 @@ class CustomPainterExample extends FlameGame with TapDetector {
   }
 
   @override
-  void onTap() {
+  void onTapDown(_) {
     if (overlays.isActive('Smiley')) {
       overlays.remove('Smiley');
     } else {
@@ -107,7 +107,7 @@ class PlayerCustomPainter extends CustomPainter {
 }
 
 class Player extends CustomPainterComponent
-    with HasGameRef<CustomPainterExample> {
+    with HasGameReference<CustomPainterExample> {
   static const speed = 150;
 
   int direction = 1;
@@ -126,7 +126,7 @@ class Player extends CustomPainterComponent
 
     x += speed * direction * dt;
 
-    if ((x + width >= gameRef.size.x && direction > 0) ||
+    if ((x + width >= game.size.x && direction > 0) ||
         (x <= 0 && direction < 0)) {
       direction *= -1;
     }

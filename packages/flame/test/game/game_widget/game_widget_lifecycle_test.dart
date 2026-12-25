@@ -26,9 +26,27 @@ class _MyGame extends FlameGame {
   }
 
   @override
+  void update(double dt) {
+    super.update(dt);
+    events.add('update');
+  }
+
+  @override
+  void render(Canvas canvas) {
+    super.render(canvas);
+    events.add('render');
+  }
+
+  @override
   void onRemove() {
     super.onRemove();
     events.add('onRemove');
+  }
+
+  @override
+  void onDispose() {
+    super.onDispose();
+    events.add('onDispose');
   }
 }
 
@@ -78,7 +96,7 @@ class _GamePageState extends State<_GamePage> {
           ),
           Positioned(
             top: 0,
-            right: 0,
+            left: 0,
             child: ElevatedButton(
               child: const Text('Back'),
               onPressed: () {
@@ -185,21 +203,55 @@ void main() {
         true,
         reason: 'onRemove was not called',
       );
+      expect(
+        events.contains('onDispose'),
+        true,
+        reason: 'onDispose was not called',
+      );
     });
 
     testWidgets('on resize, parents are kept', (tester) async {
       final events = <String>[];
       await tester.pumpWidget(_MyContainer(events));
 
+      // This ensures that the game is attached.
+      await tester.pump();
+
       events.clear();
       final state = tester.state<_MyContainerState>(find.byType(_MyContainer));
       state.causeResize();
 
       await tester.pump();
-      expect(events, ['onGameResize']); // no onRemove
-      final game =
-          tester.allWidgets.whereType<GameWidget<_MyGame>>().first.game;
+      expect(
+        events,
+        [
+          // additional because of the initial pump to ensure attachment
+          'update',
+          'onGameResize',
+          'update',
+          'render',
+        ],
+      ); // no onRemove
+      final game = tester.allWidgets
+          .whereType<GameWidget<_MyGame>>()
+          .first
+          .game;
       expect(game?.children, everyElement((Component c) => c.parent == game));
+    });
+
+    testWidgets('update is not called when game is paused', (tester) async {
+      final events = <String>[];
+      await tester.pumpWidget(_MyContainer(events));
+
+      events.clear();
+      tester.allWidgets
+          .whereType<GameWidget<_MyGame>>()
+          .first
+          .game
+          ?.pauseEngine();
+      await tester.pump();
+      await tester.pump();
+      expect(events, ['render']);
     });
 
     testWidgets('all events are executed in the correct order', (tester) async {
@@ -209,7 +261,7 @@ void main() {
       await tester.tap(find.text('Play'));
 
       await tester.pump();
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16), EnginePhase.paint);
 
       await tester.tap(find.text('Back'));
 
@@ -217,22 +269,43 @@ void main() {
       // happens, if it was, then the pumpAndSettle would break with a timeout
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Play'));
-
-      await tester.pump();
-      await tester.pump();
-
       expect(
         events,
         [
           'onGameResize',
           'onLoad',
           'onMount',
+          'update',
+          'render',
+          'update',
+          'render',
+          'update',
           'onRemove',
-          'onGameResize',
-          'onMount',
+          'onDispose',
         ],
       );
+
+      await tester.tap(find.text('Play'));
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16), EnginePhase.paint);
+
+      expect(events, [
+        'onGameResize',
+        'onLoad',
+        'onMount',
+        'update',
+        'render',
+        'update',
+        'render',
+        'update',
+        'onRemove',
+        'onDispose',
+        'onGameResize',
+        'onMount',
+        'update',
+        'render',
+      ]);
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flame/input.dart';
 
@@ -8,28 +9,12 @@ class ZoomExample extends FlameGame with ScrollDetector, ScaleDetector {
     On mobile: use scale gesture to zoom in and out.
   ''';
 
-  ZoomExample({
-    required this.viewportResolution,
-  });
-
-  final Vector2 viewportResolution;
-  late SpriteComponent flame;
-  late final CameraComponent cameraComponent;
-
   @override
   Future<void> onLoad() async {
     final flameSprite = await loadSprite('flame.png');
 
-    final world = World();
-    cameraComponent = CameraComponent.withFixedResolution(
-      world: world,
-      width: viewportResolution.x,
-      height: viewportResolution.y,
-    );
-    addAll([world, cameraComponent]);
-
     world.add(
-      flame = SpriteComponent(
+      SpriteComponent(
         sprite: flameSprite,
         size: Vector2(149, 211),
       )..anchor = Anchor.center,
@@ -37,16 +22,15 @@ class ZoomExample extends FlameGame with ScrollDetector, ScaleDetector {
   }
 
   void clampZoom() {
-    cameraComponent.viewfinder.zoom =
-        cameraComponent.viewfinder.zoom.clamp(0.05, 3.0);
+    camera.viewfinder.zoom = camera.viewfinder.zoom.clamp(0.05, 3.0);
   }
 
   static const zoomPerScrollUnit = 0.02;
 
   @override
   void onScroll(PointerScrollInfo info) {
-    cameraComponent.viewfinder.zoom +=
-        info.scrollDelta.game.y.sign * zoomPerScrollUnit;
+    camera.viewfinder.zoom +=
+        info.scrollDelta.global.y.sign * zoomPerScrollUnit;
     clampZoom();
   }
 
@@ -54,18 +38,19 @@ class ZoomExample extends FlameGame with ScrollDetector, ScaleDetector {
 
   @override
   void onScaleStart(_) {
-    startZoom = cameraComponent.viewfinder.zoom;
+    startZoom = camera.viewfinder.zoom;
   }
 
   @override
   void onScaleUpdate(ScaleUpdateInfo info) {
     final currentScale = info.scale.global;
     if (!currentScale.isIdentity()) {
-      cameraComponent.viewfinder.zoom = startZoom * currentScale.y;
+      camera.viewfinder.zoom = startZoom * currentScale.y;
       clampZoom();
     } else {
-      final delta = info.delta.game;
-      cameraComponent.viewfinder.position.translate(-delta.x, -delta.y);
+      final zoom = camera.viewfinder.zoom;
+      final delta = (info.delta.global..negate()) / zoom;
+      camera.moveBy(delta);
     }
   }
 }

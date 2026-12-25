@@ -11,7 +11,7 @@ import 'package:flutter/services.dart';
 
 class PlayerController extends Component
     with
-        HasGameRef<SpaceShooterGame>,
+        HasGameReference<SpaceShooterGame>,
         FlameBlocListenable<GameStatsBloc, GameStatsState> {
   @override
   bool listenWhen(GameStatsState previousState, GameStatsState newState) {
@@ -22,15 +22,15 @@ class PlayerController extends Component
   void onNewState(GameStatsState state) {
     if (state.status == GameStatus.respawn ||
         state.status == GameStatus.initial) {
-      gameRef.statsBloc.add(const PlayerRespawned());
-      parent?.add(gameRef.player = PlayerComponent());
+      game.statsBloc.add(const PlayerRespawned());
+      parent?.add(game.player = PlayerComponent());
     }
   }
 }
 
 class PlayerComponent extends SpriteAnimationComponent
     with
-        HasGameRef<SpaceShooterGame>,
+        HasGameReference<SpaceShooterGame>,
         CollisionCallbacks,
         KeyboardHandler,
         FlameBlocListenable<InventoryBloc, InventoryState> {
@@ -38,7 +38,7 @@ class PlayerComponent extends SpriteAnimationComponent
   late Timer bulletCreator;
 
   PlayerComponent()
-      : super(size: Vector2(50, 75), position: Vector2(100, 500)) {
+    : super(size: Vector2(50, 75), position: Vector2(100, 500)) {
     bulletCreator = Timer(0.5, repeat: true, onTick: _createBullet);
 
     add(RectangleHitbox());
@@ -47,7 +47,7 @@ class PlayerComponent extends SpriteAnimationComponent
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    animation = await gameRef.loadSpriteAnimation(
+    animation = await game.loadSpriteAnimation(
       'player.png',
       SpriteAnimationData.sequenced(
         stepTime: 0.2,
@@ -68,7 +68,7 @@ class PlayerComponent extends SpriteAnimationComponent
     final bulletX = x + 20;
     final bulletY = y + 20;
 
-    gameRef.add(
+    game.add(
       BulletComponent(
         bulletX,
         bulletY,
@@ -100,18 +100,18 @@ class PlayerComponent extends SpriteAnimationComponent
   }
 
   void takeHit() {
-    gameRef.add(ExplosionComponent(x, y));
+    game.add(ExplosionComponent(x, y));
     removeFromParent();
-    gameRef.statsBloc.add(const PlayerDied());
+    game.statsBloc.add(const PlayerDied());
   }
 
   @override
   bool onKeyEvent(
-    RawKeyEvent event,
+    KeyEvent event,
     Set<LogicalKeyboardKey> keysPressed,
   ) {
     if (keysPressed.contains(LogicalKeyboardKey.tab)) {
-      gameRef.inventoryBloc.add(const NextWeaponEquipped());
+      game.inventoryBloc.add(const NextWeaponEquipped());
       return true;
     }
     return false;

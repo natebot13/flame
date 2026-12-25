@@ -1,22 +1,27 @@
 name: doc_flame_examples
+resolution: workspace
 description: Documentation examples
 version: 1.0.0
 publish_to: none
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
-  flutter: ">=3.3.0"
+  sdk: ">=3.11.0 <4.0.0"
+  flutter: ">=3.41.0"
 
 dependencies:
-  flame: ^1.8.1
-  flame_rive: ^1.9.0
+  flame: ^1.38.0
+  flame_rive: ^1.11.2
   flutter:
     sdk: flutter
+  flutter_shaders:
+  web: ^1.1.0
 
 dev_dependencies:
-  flame_lint: ^1.0.0
+  flame_lint: ^1.4.3
 
 flutter:
+  shaders:
+    - packages/flutter_shaders/shaders/pixelation.frag
   assets:
     - assets/
     - assets/images/

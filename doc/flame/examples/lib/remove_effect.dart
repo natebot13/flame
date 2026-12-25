@@ -4,7 +4,7 @@ import 'package:flame/effects.dart';
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 
-class RemoveEffectGame extends FlameGame with TapDetector {
+class RemoveEffectGame extends FlameGame with TapCallbacks {
   static const double delayTime = 3;
   late EmberPlayer ember;
   late TextComponent textComponent;
@@ -22,19 +22,19 @@ class RemoveEffectGame extends FlameGame with TapDetector {
   }
 
   @override
-  void onTap() {
-    if (!children.contains(ember)) {
+  void onTapUp(TapUpEvent event) {
+    if (children.contains(ember)) {
+      ember.add(effect);
+    } else {
       effect.reset();
       add(ember);
-    } else {
-      ember.add(effect);
     }
   }
 
   @override
   void update(double dt) {
-    textComponent.text =
-        (effect.controller.progress * delayTime).toStringAsFixed(2);
+    textComponent.text = (effect.controller.progress * delayTime)
+        .toStringAsFixed(2);
     super.update(dt);
   }
 }

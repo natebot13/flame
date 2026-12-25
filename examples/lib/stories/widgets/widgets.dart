@@ -3,6 +3,7 @@ import 'package:dashbook/dashbook.dart';
 import 'package:examples/commons/commons.dart';
 import 'package:examples/stories/widgets/custom_painter_example.dart';
 import 'package:examples/stories/widgets/nine_tile_box_example.dart';
+import 'package:examples/stories/widgets/nine_tile_box_example_with_animation.dart';
 import 'package:examples/stories/widgets/partial_sprite_widget_example.dart';
 import 'package:examples/stories/widgets/sprite_animation_widget_example.dart';
 import 'package:examples/stories/widgets/sprite_button_example.dart';
@@ -19,6 +20,15 @@ void addWidgetsStories(Dashbook dashbook) {
         If you want to create a background for something that can stretch you
         can use the `NineTileBox` which is showcased here, don't forget to check
         out the settings on the pen icon.
+      ''',
+    )
+    ..add(
+      'Nine Tile Box (With animation widgets)',
+      nineTileBoxBuilderWithAnimation,
+      codeLink: baseLink('widgets/nine_tile_box_example_with_animation.dart'),
+      info: '''
+        Similar to the Nine Tile Box example, but here a NineTileBoxWidget is composed
+        with Flutter's AnimatedOpacity.
       ''',
     )
     ..add(
@@ -42,6 +52,14 @@ void addWidgetsStories(Dashbook dashbook) {
       ''',
     )
     ..add(
+      'Sprite Widget (with size)',
+      spriteWidgetWithSizeBuilder,
+      codeLink: baseLink('widgets/sprite_widget_example.dart'),
+      info: '''
+Similar as the default example, but using a fixed size directly in the widget.
+      ''',
+    )
+    ..add(
       'Sprite Widget (section of image)',
       partialSpriteWidgetBuilder,
       codeLink: baseLink('widgets/partial_sprite_widget_example.dart'),
@@ -59,6 +77,14 @@ void addWidgetsStories(Dashbook dashbook) {
         If you want to use a sprite animation directly on the flutter widget
         tree you can create a `SpriteAnimationWidget`, don't forget to check out
         the settings on the pen icon.
+      ''',
+    )
+    ..add(
+      'Sprite Animation Widget (with size)',
+      spriteAnimationWithSizeWidgetBuilder,
+      codeLink: baseLink('widgets/sprite_animation_widget_example.dart'),
+      info: '''
+Similar as the default example, but using a fixed size directly in the widget.
       ''',
     )
     ..add(

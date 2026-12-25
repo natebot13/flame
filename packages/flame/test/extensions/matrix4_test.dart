@@ -1,11 +1,6 @@
-import 'dart:math';
-
 import 'package:flame/extensions.dart';
 import 'package:flame_test/flame_test.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
-
-import '_help.dart';
 
 void main() {
   group('Matrix4Extension', () {
@@ -32,14 +27,6 @@ void main() {
     test('test m42', () => expect(matrix4.m42, matrix4.storage[13]));
     test('test m43', () => expect(matrix4.m43, matrix4.storage[14]));
     test('test m44', () => expect(matrix4.m44, matrix4.storage[15]));
-
-    testRandom('translate2 calls translate on the matrix with a vector',
-        (Random r) {
-      final matrix4 = MockMatrix4();
-      final v = Vector2(r.nextDouble(), r.nextDouble());
-      matrix4.translate2(v);
-      verify(() => matrix4.translate(v.x, v.y)).called(1);
-    });
 
     group('transformed2', () {
       test('Without out', () {
@@ -68,42 +55,5 @@ void main() {
         expect(result, closeToVector(Vector2(10, 20)));
       });
     });
-
-    testRandom('scale returns identity scaled', (Random r) {
-      final x = r.nextDouble();
-      final y = r.nextDouble();
-      final z = r.nextDouble();
-
-      final xScaledMatrix = Matrix4Extension.scale(x);
-      final xScaledIdentity = Matrix4.fromList([
-        x, 0, 0, 0, // first row
-        0, x, 0, 0, // second row
-        0, 0, x, 0, // third row
-        0, 0, 0, 1, // fourth row
-      ]);
-      expect(xScaledMatrix, xScaledIdentity);
-
-      final xyScaledMatrix = Matrix4Extension.scale(x, y);
-      final xyScaledIdentity = Matrix4.fromList([
-        x, 0, 0, 0, // first row
-        0, y, 0, 0, // second row
-        0, 0, x, 0, // third row
-        0, 0, 0, 1, // fourth row
-      ]);
-      expect(xyScaledMatrix, xyScaledIdentity);
-
-      final xyzScaledMatrix = Matrix4Extension.scale(x, y, z);
-      final xyzScaledIdentity = Matrix4.fromList([
-        x, 0, 0, 0, // first row
-        0, y, 0, 0, // second row
-        0, 0, z, 0, // third row
-        0, 0, 0, 1, // fourth row
-      ]);
-      expect(xyzScaledMatrix, xyzScaledIdentity);
-    });
   });
 }
-
-// This need the mixin because Mock's == paramter is not nullable
-// but Matrix4's == paramter is nullable
-class MockMatrix4 extends Mock with NullableEqualsMixin implements Matrix4 {}

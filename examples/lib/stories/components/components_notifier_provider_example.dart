@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 class ComponentsNotifierProviderExampleWidget extends StatefulWidget {
   const ComponentsNotifierProviderExampleWidget({super.key});
 
-  static String description = '''
+  static const String description = '''
       Similar to the Components Notifier example, but uses provider
       instead of the built in ComponentsNotifierBuilder widget.
 ''';
@@ -80,10 +80,10 @@ class GameHud extends StatelessWidget {
 
 class Enemy extends CircleComponent with TapCallbacks, Notifier {
   Enemy({super.position})
-      : super(
-          radius: 20,
-          paint: Paint()..color = const Color(0xFFFF0000),
-        );
+    : super(
+        radius: 20,
+        paint: Paint()..color = const Color(0xFFFF0000),
+      );
 
   @override
   void onTapUp(_) {

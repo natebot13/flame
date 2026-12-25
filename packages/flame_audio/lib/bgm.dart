@@ -21,23 +21,30 @@ class Bgm extends WidgetsBindingObserver {
 
   /// {@macro _bgm}
   Bgm({AudioCache? audioCache})
-      : audioPlayer = AudioPlayer()
-          ..audioCache = audioCache ?? AudioCache.instance;
+    : audioPlayer = AudioPlayer()
+        ..audioCache = audioCache ?? AudioCache.instance;
 
   /// Registers a [WidgetsBinding] observer.
   ///
   /// This must be called for auto-pause and resume to work properly.
-  void initialize() {
+  Future<void> initialize({AudioContext? audioContext}) async {
     if (_isRegistered) {
       return;
     }
     _isRegistered = true;
+
+    // Avoid requesting audio focus
+    audioContext ??= AudioContextConfig(
+      focus: AudioContextConfigFocus.mixWithOthers,
+    ).build();
+    await audioPlayer.setAudioContext(audioContext);
+
     WidgetsBinding.instance.addObserver(this);
   }
 
   /// Dispose the [WidgetsBinding] observer.
-  void dispose() {
-    audioPlayer.dispose();
+  Future<void> dispose() async {
+    await audioPlayer.dispose();
     if (!_isRegistered) {
       return;
     }
@@ -52,11 +59,25 @@ class Bgm extends WidgetsBindingObserver {
   ///
   /// It is safe to call this function even when a current BGM track is
   /// playing.
-  Future<void> play(String fileName, {double volume = 1}) async {
+  Future<void> play(
+    String fileName, {
+    double volume = 1,
+    String? package,
+  }) async {
     await audioPlayer.release();
     await audioPlayer.setReleaseMode(ReleaseMode.loop);
     await audioPlayer.setVolume(volume);
-    await audioPlayer.setSource(AssetSource(fileName));
+    final path = package == null
+        ? fileName
+        : 'packages/$package/${audioPlayer.audioCache.prefix}$fileName';
+    if (package != null) {
+      final originalPrefix = audioPlayer.audioCache.prefix;
+      audioPlayer.audioCache.prefix = '';
+      await audioPlayer.setSource(AssetSource(path));
+      audioPlayer.audioCache.prefix = originalPrefix;
+    } else {
+      await audioPlayer.setSource(AssetSource(path));
+    }
     await audioPlayer.resume();
     isPlaying = true;
   }

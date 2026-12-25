@@ -3,14 +3,11 @@ import 'package:jenny/src/parse/token.dart';
 import 'package:jenny/src/parse/tokenize.dart';
 import 'package:jenny/src/structure/block.dart';
 import 'package:jenny/src/structure/commands/character_command.dart';
-import 'package:jenny/src/structure/commands/command.dart';
 import 'package:jenny/src/structure/commands/declare_command.dart';
 import 'package:jenny/src/structure/commands/if_command.dart';
-import 'package:jenny/src/structure/commands/jump_command.dart';
 import 'package:jenny/src/structure/commands/local_command.dart';
 import 'package:jenny/src/structure/commands/set_command.dart';
 import 'package:jenny/src/structure/commands/stop_command.dart';
-import 'package:jenny/src/structure/commands/visit_command.dart';
 import 'package:jenny/src/structure/commands/wait_command.dart';
 import 'package:jenny/src/structure/dialogue_entry.dart';
 import 'package:jenny/src/structure/expressions/expression.dart';
@@ -134,6 +131,16 @@ class _Parser {
         if (lines.isNotEmpty && lines.last is DialogueChoice) {
           (lines.last as DialogueChoice).options.add(option);
         } else {
+          if (lines.isNotEmpty && lines.last is DialogueLine) {
+            final lastLine = lines.removeLast() as DialogueLine;
+            lines.add(
+              DialogueLine(
+                content: lastLine.content!,
+                character: lastLine.character,
+                tags: [...lastLine.tags, '#lastline'],
+              ),
+            );
+          }
           lines.add(DialogueChoice([option]));
         }
       } else if (nextToken == Token.startCommand) {
@@ -423,8 +430,8 @@ class _Parser {
     }
   }
 
-  /// Parses the <<if>> command, and the subsequent <<elseif>>, <<else>>, up to
-  /// and including the <<endif>>.
+  /// Parses the `<<if>>` command, and the subsequent `<<elseif>>`, `<<else>>`,
+  /// up to and including the `<<endif>>`.
   Command parseCommandIf() {
     final parts = <IfBlock>[];
     parts.add(parseCommandIfBlock('if'));
@@ -564,8 +571,9 @@ class _Parser {
     } else {
       nameError('variable $variableName has not been declared');
     }
-    final variableExpression =
-        variableStorage.getVariableAsExpression(variableName);
+    final variableExpression = variableStorage.getVariableAsExpression(
+      variableName,
+    );
     position += 1;
 
     final assignmentToken = peekToken();
@@ -623,7 +631,7 @@ class _Parser {
       nameError(
         isLocal
             ? 'variable $variableName shadows a global variable with the '
-                'same name'
+                  'same name'
             : 'variable $variableName has already been declared',
       );
     }
@@ -912,8 +920,11 @@ class _Parser {
   }
 
   bool takeId() => takeTokenType(TokenType.id);
+
   bool takeText() => takeTokenType(TokenType.text);
+
   bool takePerson() => takeTokenType(TokenType.person);
+
   bool takeNewline() {
     if (position >= tokens.length) {
       return true;
@@ -967,6 +978,7 @@ class _Parser {
 
 class _NodeHeader {
   _NodeHeader(this.title, this.tags);
+
   String? title;
   Map<String, String>? tags;
 }

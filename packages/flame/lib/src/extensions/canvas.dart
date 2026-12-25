@@ -1,7 +1,10 @@
+import 'dart:typed_data' show Float32List;
 import 'dart:ui';
 
 import 'package:flame/palette.dart';
+import 'package:flame/src/cache/matrix_pool.dart' show canvasTransform;
 import 'package:flame/src/extensions/vector2.dart';
+import 'package:flame/src/game/transform2d.dart';
 
 export 'dart:ui' show Canvas;
 
@@ -25,6 +28,13 @@ extension CanvasExtension on Canvas {
   }) {
     final rect = (point - Vector2.all(size / 2)) & Vector2.all(size);
     drawRect(rect, paint ?? BasicPalette.magenta.paint());
+  }
+
+  /// Renders a line between [p1] and [p2] using the provided [paint].
+  ///
+  /// Equivalent to [drawLine] but using [Vector2] instead of [Offset].
+  void renderLine(Vector2 p1, Vector2 p2, Paint paint) {
+    drawLine(p1.toOffset(), p2.toOffset(), paint);
   }
 
   /// Utility method to render stuff on a specific place in an isolated way.
@@ -54,5 +64,14 @@ extension CanvasExtension on Canvas {
     translateVector(-rotationCenter);
     fn(this);
     restore();
+  }
+
+  /// Use the [Transform2D] object to [transform] the canvas.
+  void transform2D(Transform2D transform2D) {
+    transform32(transform2D.transformMatrix.storage);
+  }
+
+  void transform32(Float32List matrix4) {
+    canvasTransform(this, matrix4);
   }
 }

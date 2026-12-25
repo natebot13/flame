@@ -1,6 +1,8 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
 import 'package:flame/flame.dart';
 import 'package:flame/game.dart';
 import 'package:flame/input.dart';
@@ -14,13 +16,14 @@ import 'package:trex_game/player.dart';
 enum GameState { playing, intro, gameOver }
 
 class TRexGame extends FlameGame
-    with KeyboardEvents, TapDetector, HasCollisionDetection {
+    with KeyboardEvents, TapCallbacks, HasCollisionDetection {
   static const String description = '''
     A game similar to the game in chrome that you get to play while offline.
     Press space or tap/click the screen to jump, the more obstacles you manage
     to survive, the more points you get.
   ''';
 
+  final Random random = Random();
   late final Image spriteImage;
 
   @override
@@ -32,11 +35,11 @@ class TRexGame extends FlameGame
   late final TextComponent scoreText;
 
   int _score = 0;
-  int _highscore = 0;
+  int _highScore = 0;
   int get score => _score;
   set score(int newScore) {
     _score = newScore;
-    scoreText.text = '${scoreString(_score)}  HI ${scoreString(_highscore)}';
+    scoreText.text = '${scoreString(_score)}  HI ${scoreString(_highScore)}';
   }
 
   String scoreString(int score) => score.toString().padLeft(5, '0');
@@ -59,7 +62,7 @@ class TRexGame extends FlameGame
         ascent: 23,
         glyphs: [
           for (var i = 0; i < chars.length; i++)
-            Glyph(chars[i], left: 954.0 + 20 * i, top: 0, width: 20)
+            Glyph(chars[i], left: 954.0 + 20 * i, top: 0, width: 20),
         ],
       ),
       letterSpacing: 2,
@@ -87,7 +90,7 @@ class TRexGame extends FlameGame
 
   @override
   KeyEventResult onKeyEvent(
-    RawKeyEvent event,
+    KeyEvent event,
     Set<LogicalKeyboardKey> keysPressed,
   ) {
     if (keysPressed.contains(LogicalKeyboardKey.enter) ||
@@ -98,7 +101,7 @@ class TRexGame extends FlameGame
   }
 
   @override
-  void onTapDown(TapDownInfo info) {
+  void onTapDown(TapDownEvent event) {
     onAction();
   }
 
@@ -124,8 +127,8 @@ class TRexGame extends FlameGame
     currentSpeed = startSpeed;
     gameOverPanel.visible = false;
     timePlaying = 0.0;
-    if (score > _highscore) {
-      _highscore = score;
+    if (score > _highScore) {
+      _highScore = score;
     }
     score = 0;
     _distanceTraveled = 0;

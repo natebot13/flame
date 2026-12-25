@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flame/cache.dart';
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
 import 'package:flame/extensions.dart';
+import 'package:flame/game.dart';
 import 'package:flame/src/flame.dart';
 import 'package:flame/src/game/game_render_box.dart';
 import 'package:flame/src/game/game_widget/gesture_detector_builder.dart';
 import 'package:flame/src/game/overlay_manager.dart';
-import 'package:flame/src/game/projector.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
@@ -32,8 +34,43 @@ abstract mixin class Game {
 
   /// Used internally by various mixins that need to use gesture detection
   /// functionality in Flutter.
-  late final GestureDetectorBuilder gestureDetectors =
-      GestureDetectorBuilder(refreshWidget)..initializeGestures(this);
+  late final GestureDetectorBuilder gestureDetectors = GestureDetectorBuilder(
+    refreshWidget,
+  )..initializeGestures(this);
+
+  /// Set by the PointerMoveDispatcher to receive mouse events from the
+  /// game widget.
+  void Function(PointerHoverEvent event)? get mouseDetector => _mouseDetector;
+  void Function(PointerHoverEvent event)? _mouseDetector;
+  set mouseDetector(void Function(PointerHoverEvent event)? newMouseDetector) {
+    _mouseDetector = newMouseDetector;
+    refreshWidget();
+  }
+
+  /// Set by the PointerMoveDispatcher to receive mouse press events from the
+  /// game widget so it can fire `onHoverCancel` on hovered `HoverCallbacks`
+  /// components when the user presses a button while hovering.
+  void Function(PointerDownEvent event)? get mousePressDetector =>
+      _mousePressDetector;
+  void Function(PointerDownEvent event)? _mousePressDetector;
+  set mousePressDetector(
+    void Function(PointerDownEvent event)? newMousePressDetector,
+  ) {
+    _mousePressDetector = newMousePressDetector;
+    refreshWidget();
+  }
+
+  /// Set by the ScrollDispatcher to receive pointer scroll events from the
+  /// game widget.
+  void Function(PointerScrollEvent event)? get scrollDetector =>
+      _scrollDetector;
+  void Function(PointerScrollEvent event)? _scrollDetector;
+  set scrollDetector(
+    void Function(PointerScrollEvent event)? newScrollDetector,
+  ) {
+    _scrollDetector = newScrollDetector;
+    refreshWidget();
+  }
 
   /// This should update the state of the game.
   void update(double dt);
@@ -46,11 +83,18 @@ abstract mixin class Game {
   GameRenderBox get renderBox => _gameRenderBox!;
   GameRenderBox? _gameRenderBox;
 
+  /// Build context set by [GameWidgetState] before the game is fully
+  /// attached to the render tree. This allows components to access the
+  /// build context during [onLoad] and [onMount].
+  @internal
+  BuildContext? widgetBuildContext;
+
   /// Currently attached build context. Can be null if not attached.
-  BuildContext? get buildContext => _gameRenderBox?.buildContext;
+  BuildContext? get buildContext =>
+      _gameRenderBox?.buildContext ?? widgetBuildContext;
 
   /// Whether the game widget was attached to the Flutter tree.
-  bool get isAttached => buildContext != null;
+  bool get isAttached => _gameRenderBox != null;
 
   /// Current size of the game as provided by the framework; it will be null if
   /// layout has not been computed yet.
@@ -64,7 +108,7 @@ abstract mixin class Game {
   bool _debugOnLoadStarted = false;
 
   @internal
-  FutureOr<void> get onLoadFuture {
+  FutureOr<void> load() async {
     assert(
       () {
         _debugOnLoadStarted = true;
@@ -92,6 +136,12 @@ abstract mixin class Game {
     onMount();
   }
 
+  @mustCallSuper
+  @internal
+  void finalizeRemoval() {
+    onRemove();
+  }
+
   /// Current game viewport size, updated every resize via the [onGameResize]
   /// method hook.
   Vector2 get size {
@@ -109,6 +159,18 @@ abstract mixin class Game {
   /// Once this is true, the game is ready to have its size used or in the case
   /// of a FlameGame, to receive components.
   bool get hasLayout => _size != null;
+
+  /// Whether the game has an event-handling component at the given [position].
+  ///
+  /// Used by [GameRenderBox] for hit testing to determine if pointer events
+  /// should be consumed by the game or passed through to Flutter widgets
+  /// behind it.
+  ///
+  /// The default returns `true`, meaning games that directly extend [Game]
+  /// will catch all events on their entire surface. [FlameGame] overrides this
+  /// to only report a hit when a component with event callbacks
+  /// (e.g. [TapCallbacks]) exists at the given position.
+  bool containsEventHandlerAt(Vector2 position) => true;
 
   /// Returns the game background color.
   /// By default it will return a black color.
@@ -190,7 +252,10 @@ abstract mixin class Game {
       );
     }
     _gameRenderBox = gameRenderBox;
-    onAttach();
+    if (!_isInternalRefresh) {
+      onAttach();
+    }
+    _isInternalRefresh = false;
   }
 
   /// Called when the game has been attached. This can be overridden
@@ -202,14 +267,25 @@ abstract mixin class Game {
   ///
   /// Should not be called manually.
   void detach() {
+    if (!_isInternalRefresh) {
+      onDetach();
+    }
     _gameRenderBox = null;
-
-    onDetach();
   }
 
   /// Called when the game is about to be removed from the Flutter widget tree,
-  /// but before it is actually removed.
+  /// but before it is actually removed. See the docs for an example on how to
+  /// do cleanups to avoid memory leaks.
   void onRemove() {}
+
+  /// Called when Flutter's hot reload is triggered.
+  ///
+  /// [FlameGame] overrides this to propagate the notification
+  /// to all components in the component tree.
+  void onHotReload() {}
+
+  /// Called when the GameWidget is disposed by Flutter.
+  void onDispose() {}
 
   /// Called after the game has left the widget tree.
   /// This can be overridden to add logic that requires the game
@@ -237,16 +313,6 @@ abstract mixin class Game {
     }
     return _gameRenderBox!.localToGlobal(point.toOffset()).toVector2();
   }
-
-  /// This is the projector used by all components that respect the camera
-  /// (`respectCamera = true`).
-  /// This can be overridden on your [Game] implementation.
-  Projector projector = IdentityProjector();
-
-  /// This is the projector used by components that don't respect the camera
-  /// (`positionType = PositionType.viewport;`).
-  /// This can be overridden on your [Game] implementation.
-  Projector viewportProjector = IdentityProjector();
 
   /// Utility method to load and cache the image for a sprite based on its
   /// options.
@@ -353,11 +419,17 @@ abstract mixin class Game {
     gameStateListeners.remove(callback);
   }
 
+  bool _isInternalRefresh = false;
+
   /// When a Game is attached to a `GameWidget`, this method will force that
   /// widget to be rebuilt. This can be used when updating any property which is
   /// implemented within the Flutter tree.
+  ///
+  /// When [isInternalRefresh] is passed as false it will trigger the `onAttach`
+  /// and `onDetach` events; otherwise, those events will not be called.
   @internal
-  void refreshWidget() {
+  void refreshWidget({bool isInternalRefresh = true}) {
+    _isInternalRefresh = isInternalRefresh;
     gameStateListeners.forEach((callback) => callback());
   }
 }

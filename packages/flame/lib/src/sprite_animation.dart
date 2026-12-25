@@ -86,9 +86,9 @@ class SpriteAnimationData {
     int? amountPerRow,
     Vector2? texturePosition,
     this.loop = true,
-  })  : assert(amountPerRow == null || amount >= amountPerRow),
-        assert(start <= end && start >= 0 && end <= amount),
-        assert(stepTimes.length >= end - start + 1) {
+  }) : assert(amountPerRow == null || amount >= amountPerRow),
+       assert(start <= end && start >= 0 && end <= amount),
+       assert(stepTimes.length >= end - start + 1) {
     amountPerRow ??= amount;
     texturePosition ??= Vector2.zero();
     frames = List<SpriteAnimationFrameData>.generate(end - start + 1, (index) {
@@ -142,11 +142,11 @@ class SpriteAnimationFrame {
 /// time.
 class SpriteAnimation {
   SpriteAnimation(this.frames, {this.loop = true})
-      : assert(frames.isNotEmpty, 'There must be at least one animation frame'),
-        assert(
-          frames.every((frame) => frame.stepTime > 0),
-          'All frames must have positive durations',
-        );
+    : assert(frames.isNotEmpty, 'There must be at least one animation frame'),
+      assert(
+        frames.every((frame) => frame.stepTime > 0),
+        'All frames must have positive durations',
+      );
 
   /// Create animation from a list of [sprites] all having the same transition
   /// time [stepTime].
@@ -175,7 +175,7 @@ class SpriteAnimation {
     return SpriteAnimation(
       [
         for (var i = 0; i < sprites.length; i++)
-          SpriteAnimationFrame(sprites[i], stepTimes[i])
+          SpriteAnimationFrame(sprites[i], stepTimes[i]),
       ],
       loop: loop,
     );
@@ -199,7 +199,7 @@ class SpriteAnimation {
               srcPosition: frameData.srcPosition,
             ),
             frameData.stepTime,
-          )
+          ),
       ],
       loop: data.loop,
     );
@@ -241,9 +241,10 @@ class SpriteAnimation {
     String src,
     SpriteAnimationData data, {
     Images? images,
+    String? package,
   }) async {
     final imagesCache = images ?? Flame.images;
-    final image = await imagesCache.load(src);
+    final image = await imagesCache.load(src, package: package);
     return SpriteAnimation.fromFrameData(image, data);
   }
 
@@ -280,12 +281,6 @@ class SpriteAnimation {
   /// reversed order
   SpriteAnimation reversed() {
     return SpriteAnimation(frames.reversed.toList(), loop: loop);
-  }
-
-  /// Returns a new instance of [SpriteAnimationTicker].
-  @Deprecated('Will be removed in Flame v1.9, use createTicker() instead.')
-  SpriteAnimationTicker ticker() {
-    return SpriteAnimationTicker(this);
   }
 
   /// Creates and returns a new [SpriteAnimationTicker].

@@ -12,7 +12,7 @@ void main() {
         world: World(),
         viewport: FixedSizeViewport(300, 100),
       );
-      game.addAll([camera.world, camera]);
+      game.addAll([camera.world!, camera]);
       await game.ready();
 
       expect(camera.viewport, isA<FixedSizeViewport>());
@@ -29,7 +29,7 @@ void main() {
         world: World(),
         viewport: FixedSizeViewport(400, 100),
       );
-      game.addAll([camera.world, camera]);
+      game.addAll([camera.world!, camera]);
       await game.ready();
 
       final viewport = camera.viewport;
@@ -47,15 +47,16 @@ void main() {
 
     testGolden(
       'Clipping behavior',
-      (game) async {
+      (game, tester) async {
         final world = World();
-        final camera = CameraComponent(
-          world: world,
-          viewport: FixedSizeViewport(500, 200),
-        )
-          ..viewport.position = Vector2(400, 300)
-          ..viewport.anchor = Anchor.center
-          ..viewfinder.position = Vector2.zero();
+        final camera =
+            CameraComponent(
+                world: world,
+                viewport: FixedSizeViewport(500, 200),
+              )
+              ..viewport.position = Vector2(400, 300)
+              ..viewport.anchor = Anchor.center
+              ..viewfinder.position = Vector2.zero();
         world.add(
           CircleComponent(
             position: Vector2.zero(),
@@ -70,7 +71,7 @@ void main() {
               position: Vector2(i * 60.0 - i * i.abs() * 3, 0),
               radius: 25 - i.abs() * 3,
               anchor: Anchor.center,
-            )
+            ),
         ]);
         game.addAll([world, camera]);
       },

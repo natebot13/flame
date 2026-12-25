@@ -1,23 +1,26 @@
 name: flame_isolate
+resolution: workspace
 description: Flame wrapper for integral_isolates making multi-threading easy in Flame
-version: 0.4.0+1
-homepage: https://github.com/lohnn/integral_isolates
+version: 0.6.3+23
+repository: https://github.com/flame-engine/flame/blob/main/packages/flame_isolate
+topics:
+  - flame
+  - isolate
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
-  flutter: ">=1.17.0"
+  sdk: ">=3.11.0 <4.0.0"
+  flutter: ">=3.41.0"
 
 dependencies:
-  flame: ^1.8.1
+  flame: ^1.38.0
   flutter:
     sdk: flutter
-  integral_isolates: ^0.3.0
+  integral_isolates: ^0.5.1
 
 dev_dependencies:
-  flame_lint: ^1.0.0
-  flame_test: ^1.12.0
+  flame_lint: ^1.4.3
+  flame_test: ^2.3.0
   flutter_test:
     sdk: flutter
-  lint: ^2.1.2
   test: any
 

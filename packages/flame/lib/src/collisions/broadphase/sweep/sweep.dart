@@ -6,8 +6,8 @@ class Sweep<T extends Hitbox<T>> extends Broadphase<T> {
   @override
   final List<T> items;
 
-  late final List<T> _active = [];
-  late final Set<CollisionProspect<T>> _potentials = {};
+  final _active = <T>[];
+  final _prospectPool = ProspectPool<T>();
 
   @override
   void add(T item) => items.add(item);
@@ -21,9 +21,10 @@ class Sweep<T extends Hitbox<T>> extends Broadphase<T> {
   }
 
   @override
-  Set<CollisionProspect<T>> query() {
+  Iterable<CollisionProspect<T>> query() {
     _active.clear();
-    _potentials.clear();
+    _prospectPool.reset();
+
     for (final item in items) {
       if (item.collisionType == CollisionType.inactive) {
         continue;
@@ -40,7 +41,7 @@ class Sweep<T extends Hitbox<T>> extends Broadphase<T> {
         if (activeBox.max.x >= currentMin) {
           if (item.collisionType == CollisionType.active ||
               activeItem.collisionType == CollisionType.active) {
-            _potentials.add(CollisionProspect<T>(item, activeItem));
+            _prospectPool.acquire(item, activeItem);
           }
         } else {
           _active.remove(activeItem);
@@ -48,6 +49,6 @@ class Sweep<T extends Hitbox<T>> extends Broadphase<T> {
       }
       _active.add(item);
     }
-    return _potentials;
+    return _prospectPool;
   }
 }

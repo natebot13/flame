@@ -15,12 +15,12 @@ class Tire extends BodyComponent<PadRacingGame> {
     required this.jointDef,
     this.isTurnableTire = false,
   }) : super(
-          paint: Paint()
-            ..color = car.paint.color
-            ..strokeWidth = 0.2
-            ..style = PaintingStyle.stroke,
-          priority: 2,
-        );
+         paint: Paint()
+           ..color = car.paint.color
+           ..strokeWidth = 0.2
+           ..style = PaintingStyle.stroke,
+         priority: 2,
+       );
 
   static const double _backTireMaxDriveForce = 300.0;
   static const double _frontTireMaxDriveForce = 600.0;
@@ -39,10 +39,12 @@ class Tire extends BodyComponent<PadRacingGame> {
 
   final Set<LogicalKeyboardKey> pressedKeys;
 
-  late final double _maxDriveForce =
-      isFrontTire ? _frontTireMaxDriveForce : _backTireMaxDriveForce;
-  late final double _maxLateralImpulse =
-      isFrontTire ? _frontTireMaxLateralImpulse : _backTireMaxLateralImpulse;
+  late final double _maxDriveForce = isFrontTire
+      ? _frontTireMaxDriveForce
+      : _backTireMaxDriveForce;
+  late final double _maxLateralImpulse = isFrontTire
+      ? _frontTireMaxLateralImpulse
+      : _backTireMaxLateralImpulse;
 
   // Make mutable if ice or something should be implemented
   final double _currentTraction = 1.0;
@@ -64,14 +66,15 @@ class Tire extends BodyComponent<PadRacingGame> {
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    gameRef.cameraWorld.add(Trail(car: car, tire: this));
+    game.world.add(Trail(car: car, tire: this));
   }
 
   @override
   Body createBody() {
-    final jointAnchor = isFrontTire
-        ? Vector2(isLeftTire ? -3.0 : 3.0, 3.5)
-        : Vector2(isLeftTire ? -3.0 : 3.0, -4.25);
+    final jointAnchor = Vector2(
+      isLeftTire ? -3.0 : 3.0,
+      isFrontTire ? 3.5 : -4.25,
+    );
 
     final def = BodyDef()
       ..type = BodyType.dynamic
@@ -79,7 +82,7 @@ class Tire extends BodyComponent<PadRacingGame> {
     final body = world.createBody(def)..userData = this;
 
     final polygonShape = PolygonShape()..setAsBoxXY(0.5, 1.25);
-    body.createFixtureFromShape(polygonShape, 1.0).userData = this;
+    body.createFixtureFromShape(polygonShape).userData = this;
 
     jointDef.bodyB = body;
     jointDef.localAnchorA.setFrom(jointAnchor);
@@ -93,7 +96,7 @@ class Tire extends BodyComponent<PadRacingGame> {
     if (body.isAwake || pressedKeys.isNotEmpty) {
       _updateTurn(dt);
       _updateFriction();
-      if (!gameRef.isGameOver) {
+      if (!game.isGameOver) {
         _updateDrive();
       }
     }
@@ -164,8 +167,10 @@ class Tire extends BodyComponent<PadRacingGame> {
     if (isTurnableTire && isTurning) {
       final turnPerTimeStep = _turnSpeedPerSecond * dt;
       final angleNow = joint.jointAngle();
-      final angleToTurn =
-          (desiredAngle - angleNow).clamp(-turnPerTimeStep, turnPerTimeStep);
+      final angleToTurn = (desiredAngle - angleNow).clamp(
+        -turnPerTimeStep,
+        turnPerTimeStep,
+      );
       final angle = angleNow + angleToTurn;
       joint.setLimits(angle, angle);
     } else {

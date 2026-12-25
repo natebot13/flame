@@ -1,8 +1,13 @@
+import 'dart:math';
+
 import 'package:flame/components.dart';
 import 'package:flame/game.dart';
+import 'package:flame/src/components/core/component_tree_root.dart';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ordered_set/mapping_ordered_set.dart';
+import 'package:ordered_set/ordered_set.dart';
 
 import '../custom_component.dart';
 
@@ -10,8 +15,8 @@ void main() {
   group('Component', () {
     group('Lifecycle', () {
       testWithFlameGame('correct order', (game) async {
-        final component = LifecycleComponent();
-        await game.add(component);
+        final component = _LifecycleComponent();
+        await game.world.add(component);
         await game.ready();
 
         expect(
@@ -21,9 +26,9 @@ void main() {
       });
 
       testWithFlameGame('component mounted completes', (game) async {
-        final component = LifecycleComponent();
+        final component = _LifecycleComponent();
         final mounted = component.mounted;
-        await game.add(component);
+        await game.world.add(component);
         await game.ready();
 
         await expectLater(mounted, completes);
@@ -33,12 +38,12 @@ void main() {
       testWithFlameGame(
         'component.removed completes if obtained before the game was ready',
         (game) async {
-          final component = LifecycleComponent();
+          final component = _LifecycleComponent();
           final removed = component.removed;
-          await game.add(component);
+          await game.world.add(component);
           await game.ready();
 
-          game.remove(component);
+          game.world.remove(component);
           game.update(0);
 
           await expectLater(removed, completes);
@@ -48,12 +53,12 @@ void main() {
       testWithFlameGame(
         'component removed completes when set after game is ready',
         (game) async {
-          final component = LifecycleComponent();
-          await game.add(component);
+          final component = _LifecycleComponent();
+          await game.world.add(component);
           await game.ready();
           final removed = component.removed;
 
-          game.remove(component);
+          game.world.remove(component);
           game.update(0);
           await expectLater(removed, completes);
         },
@@ -62,8 +67,8 @@ void main() {
       testWithFlameGame(
         'component removed completes after changing parent',
         (game) async {
-          final parent = LifecycleComponent('parent')..addToParent(game);
-          final child = LifecycleComponent('child')..addToParent(parent);
+          final parent = _LifecycleComponent('parent')..addToParent(game);
+          final child = _LifecycleComponent('child')..addToParent(parent);
           await game.ready();
           final removed = child.removed;
 
@@ -78,10 +83,11 @@ void main() {
         },
       );
 
-      testWithFlameGame('remove parent of child that has removed set',
-          (game) async {
-        final parent = LifecycleComponent('parent')..addToParent(game);
-        final child = LifecycleComponent('child')..addToParent(parent);
+      testWithFlameGame('remove parent of child that has removed set', (
+        game,
+      ) async {
+        final parent = _LifecycleComponent('parent')..addToParent(game);
+        final child = _LifecycleComponent('child')..addToParent(parent);
         await game.ready();
         final removed = child.removed;
 
@@ -94,10 +100,10 @@ void main() {
       testWithFlameGame(
         'component mounted completes when changing parent',
         (game) async {
-          final parent = LifecycleComponent('parent');
-          final child = LifecycleComponent('child');
+          final parent = _LifecycleComponent('parent');
+          final child = _LifecycleComponent('child');
           parent.add(child);
-          game.add(parent);
+          game.world.add(parent);
 
           var mounted = child.mounted;
           await game.ready();
@@ -116,9 +122,9 @@ void main() {
       testWithFlameGame(
         'component mounted completes when changing parent from a null parent',
         (game) async {
-          final parent = LifecycleComponent('parent');
-          final child = LifecycleComponent('child');
-          game.add(parent);
+          final parent = _LifecycleComponent('parent');
+          final child = _LifecycleComponent('child');
+          game.world.add(parent);
 
           final mounted = child.mounted;
           await game.ready();
@@ -136,14 +142,14 @@ void main() {
       testWithFlameGame(
         'Component.mounted completes after the component is mounted',
         (game) async {
-          final child = LifecycleComponent();
+          final child = _LifecycleComponent();
           var mountedFutureCompleted = false;
           final future = child.mounted.then((_) {
             expect(child.isMounted, true);
             expect(child.events, contains('onMount'));
             mountedFutureCompleted = true;
           });
-          game.add(child);
+          game.world.add(child);
           await game.ready();
           expect(child.isMounted, true);
           await future;
@@ -152,8 +158,8 @@ void main() {
       );
 
       testWithFlameGame('component loaded completes', (game) async {
-        final component = LifecycleComponent();
-        await game.add(component);
+        final component = _LifecycleComponent();
+        await game.world.add(component);
         final loaded = component.loaded;
 
         await game.ready();
@@ -167,17 +173,17 @@ void main() {
         (game) async {
           final component = Component();
           final loadedFuture = component.loaded;
-          game.add(component);
+          game.world.add(component);
           await game.ready();
           expectLater(loadedFuture, completes);
         },
       );
 
       testWithFlameGame('correct lifecycle on parent change', (game) async {
-        final parent = LifecycleComponent('parent');
-        final child = LifecycleComponent('child');
+        final parent = _LifecycleComponent('parent');
+        final child = _LifecycleComponent('child');
         parent.add(child);
-        game.add(parent);
+        game.world.add(parent);
         await game.ready();
         child.parent = game;
         game.update(0);
@@ -203,18 +209,103 @@ void main() {
       });
 
       testWithFlameGame(
+        'removed children are not re-added when parent is moved',
+        (game) async {
+          final grandParent1 = Component();
+          final grandParent2 = Component();
+          final parent = Component();
+          final child = Component();
+          parent.add(child);
+          await game.world.ensureAdd(grandParent1);
+          await game.world.ensureAdd(grandParent2);
+          await grandParent1.ensureAdd(parent);
+
+          expect(parent.children.length, 1);
+          expect(child.parent, parent);
+
+          // In the same tick: move parent and remove child
+          parent.parent = grandParent2;
+          parent.remove(child);
+          game.update(0);
+          await game.ready();
+
+          expect(parent.children.length, 0);
+          expect(child.parent, isNull);
+          expect(child.isMounted, false);
+        },
+      );
+
+      testWithFlameGame(
+        'removed children are not re-added when parent is moved '
+        '(remove before move)',
+        (game) async {
+          final grandParent1 = Component();
+          final grandParent2 = Component();
+          final parent = Component();
+          final child = Component();
+          parent.add(child);
+          await game.world.ensureAdd(grandParent1);
+          await game.world.ensureAdd(grandParent2);
+          await grandParent1.ensureAdd(parent);
+
+          expect(parent.children.length, 1);
+          expect(child.parent, parent);
+
+          // In the same tick: remove child then move parent
+          parent.remove(child);
+          parent.parent = grandParent2;
+          game.update(0);
+          await game.ready();
+
+          expect(parent.children.length, 0);
+          expect(child.parent, isNull);
+          expect(child.isMounted, false);
+        },
+      );
+
+      testWithFlameGame(
+        'only removed children are skipped when parent is moved',
+        (game) async {
+          final grandParent1 = Component();
+          final grandParent2 = Component();
+          final parent = Component();
+          final child1 = Component();
+          final child2 = Component();
+          parent.add(child1);
+          parent.add(child2);
+          await game.world.ensureAdd(grandParent1);
+          await game.world.ensureAdd(grandParent2);
+          await grandParent1.ensureAdd(parent);
+
+          expect(parent.children.length, 2);
+
+          // Move parent and remove only child1
+          parent.parent = grandParent2;
+          parent.remove(child1);
+          game.update(0);
+          await game.ready();
+
+          expect(parent.children.length, 1);
+          expect(child1.parent, isNull);
+          expect(child1.isMounted, false);
+          expect(child2.parent, parent);
+          expect(child2.isMounted, true);
+        },
+      );
+
+      testWithFlameGame(
         'components added in correct order even with different load times',
         (game) async {
-          final a = SlowComponent('A', 0.1);
-          final b = SlowComponent('B', 0.02);
-          final c = SlowComponent('C', 0.05);
-          final d = SlowComponent('D', 0);
-          game.add(a);
-          game.add(b);
-          game.add(c);
-          game.add(d);
+          final a = _SlowComponent('A', 0.1);
+          final b = _SlowComponent('B', 0.02);
+          final c = _SlowComponent('C', 0.05);
+          final d = _SlowComponent('D', 0);
+          game.world.add(a);
+          game.world.add(b);
+          game.world.add(c);
+          game.world.add(d);
           await game.ready();
-          expect(game.children.toList(), equals([a, b, c, d]));
+          expect(game.world.children.toList(), equals([a, b, c, d]));
         },
       );
 
@@ -232,8 +323,8 @@ void main() {
               ],
             ),
           );
-          final component1 = LifecycleComponent('A')..addToParent(game1);
-          final component2 = LifecycleComponent('B')..addToParent(game2);
+          final component1 = _LifecycleComponent('A')..addToParent(game1);
+          final component2 = _LifecycleComponent('B')..addToParent(game2);
           await game1.ready();
           await game2.ready();
           expect(
@@ -250,14 +341,15 @@ void main() {
       testWithFlameGame(
         'Remove and re-add component with children',
         (game) async {
-          final parent = LifecycleComponent('parent');
-          final child = LifecycleComponent('child')..addToParent(parent);
-          await game.add(parent);
+          final parent = _LifecycleComponent('parent');
+          final child = _LifecycleComponent('child')..addToParent(parent);
+          await game.world.add(parent);
           await game.ready();
 
           expect(parent.isMounted, true);
           expect(child.isMounted, true);
-          expect(parent.parent, game);
+          expect(parent.parent, game.world);
+          expect(parent.parent?.parent, game);
           expect(child.parent, parent);
 
           parent.removeFromParent();
@@ -266,22 +358,53 @@ void main() {
           expect(parent.isMounted, false);
           expect(child.isMounted, false);
           expect(parent.parent, isNull);
-          expect(child.parent, isNull);
+          expect(child.parent, isNotNull);
 
-          await game.add(parent);
+          await game.world.add(parent);
           await game.ready();
 
           expect(parent.isMounted, true);
           expect(child.isMounted, true);
-          expect(parent.parent, game);
+          expect(parent.parent, game.world);
+          expect(parent.parent?.parent, game);
           expect(child.parent, parent);
+        },
+      );
+
+      testWithFlameGame(
+        'Parent removal should not lead to null parent of descendants',
+        (game) async {
+          final parent = _LifecycleComponent('parent');
+          final child = _LifecycleComponent('child')..addToParent(parent);
+          final grandChild = _LifecycleComponent('grandchild')
+            ..addToParent(child);
+          await game.world.add(parent);
+          await game.ready();
+
+          expect(parent.isMounted, true);
+          expect(child.isMounted, true);
+          expect(grandChild.isMounted, true);
+          expect(parent.parent, game.world);
+          expect(parent.parent?.parent, game);
+          expect(child.parent, parent);
+          expect(grandChild.parent, child);
+
+          parent.removeFromParent();
+          await game.ready();
+
+          expect(parent.isMounted, false);
+          expect(child.isMounted, false);
+          expect(grandChild.isMounted, false);
+          expect(parent.parent, isNull);
+          expect(child.parent, isNotNull);
+          expect(grandChild.parent, isNotNull);
         },
       );
 
       _myDetachableGame(open: false).testGameWidget(
         'Confirm child component only loads once with game widget change',
         verify: (game, tester) async {
-          final child = LifecycleComponent();
+          final child = _LifecycleComponent();
           expect(game.onAttachCalled, false);
           expect(game.isLoaded, false);
           expect(game.isMounted, false);
@@ -299,17 +422,17 @@ void main() {
           expect(game.isMounted, true);
           expect(child.isLoaded, false);
           expect(child.isMounted, false);
-          await game.add(child);
+          await game.world.add(child);
           expect(child.isLoaded, true);
           await tester.pump();
           expect(child.isMounted, true);
-          expect(game.children.length, 1);
+          expect(game.world.children.length, 1);
 
           await tester.tap(find.text('Toggle'));
           await tester.pump();
 
           expect(game.onDetachCalled, true);
-          expect(game.children.length, 1);
+          expect(game.world.children.length, 1);
           game.resetValues();
           expect(game.isAttached, false);
           expect(game.isMounted, true);
@@ -325,6 +448,84 @@ void main() {
           expect(child.isMounted, true);
         },
       );
+
+      group('lifecycleEventsProcessed', () {
+        testWithFlameGame('waits for unprocessed events', (game) async {
+          await game.ready();
+          final component = _LifecycleComponent();
+          await game.world.add(component);
+          expect(game.hasLifecycleEvents, isTrue);
+
+          Future.delayed(Duration.zero).then((_) => game.update(0));
+          await game.lifecycleEventsProcessed;
+          expect(game.hasLifecycleEvents, isFalse);
+        });
+
+        testWithFlameGame("doesn't block when there are no events", (
+          game,
+        ) async {
+          await game.ready();
+          expect(game.hasLifecycleEvents, isFalse);
+          await game.lifecycleEventsProcessed;
+          expect(game.hasLifecycleEvents, isFalse);
+        });
+
+        testWithFlameGame('guarantees addition even with heavy onLoad', (
+          game,
+        ) async {
+          await game.ready();
+          final component = _SlowComponent('heavy', 0.1);
+          final child = _SlowComponent('child', 0.1);
+          await component.add(child);
+          await game.world.add(component);
+          expect(game.world.children, isNot(contains(component)));
+
+          game.lifecycleEventsProcessed.then(
+            expectAsync1((_) {
+              expect(game.world.children, contains(component));
+              expect(component.children, contains(child));
+            }),
+          );
+
+          await game.ready();
+        });
+
+        testWithFlameGame('completes even with dequeued event', (game) async {
+          final parent1 = Component();
+          final parent2 = Component();
+          game.addAll([parent1, parent2]);
+          await game.ready();
+          final component = _SlowComponent('heavy', 0.1);
+          final child = _SlowComponent('child', 0.1);
+          await component.add(child);
+          await parent1.add(component);
+
+          expect(game.lifecycleEventsProcessed, completes);
+
+          await Future.delayed(Duration.zero).then((_) => game.update(0));
+          assert(
+            game.hasLifecycleEvents,
+            'One update should not have been enough '
+            'to add the heavy component',
+          );
+
+          // Trigger dequeue.
+          component.parent = parent2;
+
+          await game.ready();
+        });
+      });
+
+      testWithFlameGame('Can wait for lifecycleEventsProcessed', (game) async {
+        await game.ready();
+        final component = Component();
+        await game.world.add(component);
+        expect(game.hasLifecycleEvents, isTrue);
+
+        Future.delayed(Duration.zero).then((_) => game.update(0));
+        await game.lifecycleEventsProcessed;
+        expect(game.hasLifecycleEvents, isFalse);
+      });
     });
 
     group('onGameResize', () {
@@ -372,17 +573,23 @@ void main() {
       );
 
       testWithFlameGame('children in the constructor', (game) async {
-        game.add(
+        game.world.add(
           Component(
-            children: [ComponentA(), ComponentB()],
+            children: [_ComponentA(), _ComponentB()],
           ),
         );
         await game.ready();
 
-        expect(game.children.length, 1);
-        expect(game.children.first.children.length, 2);
-        expect(game.children.first.children.elementAt(0), isA<ComponentA>());
-        expect(game.children.first.children.elementAt(1), isA<ComponentB>());
+        expect(game.world.children.length, 1);
+        expect(game.world.children.first.children.length, 2);
+        expect(
+          game.world.children.first.children.elementAt(0),
+          isA<_ComponentA>(),
+        );
+        expect(
+          game.world.children.first.children.elementAt(1),
+          isA<_ComponentB>(),
+        );
       });
 
       testWithFlameGame('add multiple children with addAll', (game) async {
@@ -392,18 +599,108 @@ void main() {
         expect(parent.children.length, children.length);
       });
 
+      testWithFlameGame(
+        'removing a component and re-adding it to the same parent in the '
+        'same tick',
+        (game) async {
+          final child = Component();
+          final parent = Component(children: [child]);
+          await game.ensureAdd(parent);
+          child.removeFromParent();
+          parent.add(child);
+          game.update(0);
+          expect(child.parent, parent);
+          expect(parent.children, [child]);
+          expect(child.isMounted, isTrue);
+          expect(child.isRemoving, isFalse);
+        },
+      );
+
+      testWithFlameGame(
+        'removing a component and re-adding it to the same parent in the '
+        'same tick with setter',
+        (game) async {
+          final child = Component();
+          final parent = Component(children: [child]);
+          await game.ensureAdd(parent);
+          child.removeFromParent();
+          child.parent = parent;
+          game.update(0);
+          expect(child.parent, parent);
+          expect(parent.children, [child]);
+          expect(child.isMounted, isTrue);
+          expect(child.isRemoving, isFalse);
+        },
+      );
+
+      testWithFlameGame(
+        'removing a component and adding it to another parent in the same tick',
+        (game) async {
+          final child = Component();
+          final parent = Component(children: [child]);
+          final otherParent = Component();
+          await game.ensureAddAll([parent, otherParent]);
+          child.removeFromParent();
+          otherParent.add(child);
+          game.update(0);
+          expect(child.parent, otherParent);
+          expect(parent.children, []);
+          expect(otherParent.children, [child]);
+          expect(child.isMounted, isTrue);
+        },
+      );
+
+      testWithFlameGame(
+        'move a component from a mounted parent to an unmounted one',
+        (game) async {
+          final child = Component();
+          final mountedParent = Component(children: [child]);
+          final unmountedParent = Component();
+          await game.ensureAdd(mountedParent);
+          unmountedParent.add(child);
+          game.update(0);
+          expect(child.parent, unmountedParent);
+          expect(mountedParent.children, []);
+          expect(unmountedParent.children, [child]);
+          expect(child.isMounted, isFalse);
+          await game.ensureAdd(unmountedParent);
+          expect(child.isMounted, isTrue);
+        },
+      );
+
+      testWithFlameGame(
+        'swapping between multiple parents in the same tick',
+        (game) async {
+          final child = Component();
+          final parents = [
+            Component(children: [child]),
+            Component(),
+            Component(),
+          ];
+          await game.ensureAddAll(parents);
+          child.parent = parents[1];
+          child.parent = parents[2];
+          game.update(0);
+          expect(child.parent, parents[2]);
+          expect(parents[0].children, []);
+          expect(parents[1].children, []);
+          expect(parents[2].children, [child]);
+          expect(child.isMounted, isTrue);
+        },
+      );
+
       testWithFlameGame('children in constructor and onLoad', (game) async {
-        final component = TwoChildrenComponent(
-          children: [ComponentA(), ComponentB()],
+        final component = _TwoChildrenComponent(
+          children: [_ComponentA(), _ComponentB()],
         );
-        game.add(component);
+        game.world.add(component);
         await game.ready();
 
-        expect(game.children.length, 1);
-        expect(game.children.first, component);
+        expect(game.world.children.length, 1);
+        expect(game.world.children.first, component);
         expect(component.children.length, 4);
-        expect(component.children.elementAt(0), isA<ComponentA>());
-        expect(component.children.elementAt(1), isA<ComponentB>());
+        expect(component.children.elementAt(0), isA<_ComponentA>());
+        expect(component.children.elementAt(1), isA<_ComponentB>());
         expect(component.children.elementAt(2), component.child1);
         expect(component.children.elementAt(3), component.child2);
       });
@@ -424,8 +721,8 @@ void main() {
       testWithFlameGame(
         'game resize while components are being added',
         (game) async {
-          final component = ComponentWithSizeHistory();
-          game.add(component);
+          final component = _ComponentWithSizeHistory();
+          game.world.add(component);
           expect(component.history, isEmpty);
           expect(component.isLoading, false);
           expect(component.isLoaded, true);
@@ -458,6 +755,43 @@ void main() {
           expect(wrapper.contains(child), true);
         },
       );
+
+      testWithFlameGame('when parent is in removing state', (game) async {
+        final parent = Component();
+        final child = Component();
+
+        await game.add(parent);
+        await game.ready();
+
+        // Remove the parent and add the child in the same tick.
+        parent.removeFromParent();
+        await parent.add(child);
+
+        // Timeout is added because processLifecycleEvents of ComponentTreeRoot
+        // gets blocked in such cases.
+
+        // Expect the ready future to complete
+        await expectLater(
+          game.ready().timeout(const Duration(seconds: 2)),
+          completes,
+        );
+        expect(game.hasLifecycleEvents, isFalse);
+
+        // Adding the parent again should eventually mount the child as well.
+        await game.add(parent);
+        await game.ready();
+        expect(child.isMounted, true);
+      });
+
+      testWithFlameGame(
+        "can remove component's children before adding the parent",
+        (game) async {
+          final c = _ComponentWithChildrenRemoveAll();
+          game.add(c);
+
+          await game.ready();
+        },
+      );
     });
 
     group('Removing components', () {
@@ -488,14 +822,14 @@ void main() {
 
           expect(component.isMounted, false);
           expect(component.isLoaded, true);
-          expect(game.children.length, 0);
+          expect(game.world.children.length, 0);
         },
       );
 
       testWithFlameGame(
         'remove and re-add should not double trigger onRemove',
         (game) async {
-          final component = LifecycleComponent();
+          final component = _LifecycleComponent();
           await game.ensureAdd(component);
 
           component.removeFromParent();
@@ -503,10 +837,10 @@ void main() {
           expect(component.countEvents('onRemove'), 1);
           expect(component.isMounted, false);
 
-          game.add(component);
+          game.world.add(component);
           await game.ready();
           expect(component.countEvents('onRemove'), 1);
-          expect(game.children.length, 1);
+          expect(game.world.children.length, 1);
         },
       );
 
@@ -514,7 +848,7 @@ void main() {
         'try to remove a component before it was ever added',
         (game) async {
           expect(
-            () => game.remove(Component()),
+            () => game.world.remove(Component()),
             failsAssert(
               "Trying to remove a component that doesn't belong to any parent",
             ),
@@ -533,7 +867,7 @@ void main() {
             failsAssert(
               'Trying to remove a component that belongs to a different '
               "parent: this = Instance of 'Component', component's parent = "
-              "Instance of 'FlameGame'",
+              "Instance of 'FlameGame<World>'",
             ),
           );
         },
@@ -549,7 +883,7 @@ void main() {
           expect(child.isMounted, false);
           child.removeFromParent();
 
-          game.add(parent);
+          game.world.add(parent);
           await game.ready();
 
           expect(child.isLoading, false);
@@ -587,14 +921,14 @@ void main() {
       testWithFlameGame(
         'remove component immediately after adding',
         (game) async {
-          final component = LifecycleComponent();
-          game.add(component);
+          final component = _LifecycleComponent();
+          game.world.add(component);
           expect(component.isLoading, true);
           expect(component.isLoaded, false);
-          game.remove(component);
+          game.world.remove(component);
           await game.ready();
 
-          expect(game.children.length, 0);
+          expect(game.world.children.length, 0);
           expect(component.isLoaded, true);
           expect(component.isMounted, false);
           // onRemove shouldn't be called because there was never an onMount
@@ -606,13 +940,13 @@ void main() {
         'remove slow-loading component immediately after adding',
         (game) async {
           final component = _SlowLoadingComponent();
-          game.add(component);
+          game.world.add(component);
           expect(component.isLoading, true);
           expect(component.isLoaded, false);
-          game.remove(component);
+          game.world.remove(component);
           await game.ready();
 
-          expect(game.children.length, 0);
+          expect(game.world.children.length, 0);
           expect(component.isMounted, false);
         },
       );
@@ -621,10 +955,10 @@ void main() {
         'component removes itself from onLoad',
         (game) async {
           final component = _SelfRemovingOnLoadComponent();
-          game.add(component);
+          game.world.add(component);
           await game.ready();
 
-          expect(game.children.length, 0);
+          expect(game.world.children.length, 0);
           expect(component.isLoaded, true);
           expect(component.isMounted, false);
         },
@@ -634,10 +968,10 @@ void main() {
         'component removes itself from onMount',
         (game) async {
           final component = _SelfRemovingOnMountComponent();
-          game.add(component);
+          game.world.add(component);
           await game.ready();
 
-          expect(game.children.length, 0);
+          expect(game.world.children.length, 0);
           expect(component.isLoaded, true);
           expect(component.isMounted, false);
         },
@@ -646,17 +980,17 @@ void main() {
       testWithFlameGame(
         'Quickly removed component can be re-added',
         (game) async {
-          final component = LifecycleComponent();
-          game.add(component);
-          game.remove(component);
+          final component = _LifecycleComponent();
+          game.world.add(component);
+          game.world.remove(component);
           await game.ready();
           component.events.add('--');
 
-          expect(game.children.length, 0);
-          game.add(component);
+          expect(game.world.children.length, 0);
+          game.world.add(component);
           await game.ready();
 
-          expect(game.children.length, 1);
+          expect(game.world.children.length, 1);
           expect(component.isMounted, true);
           expect(component.isLoaded, true);
           expect(
@@ -676,7 +1010,7 @@ void main() {
         final component2 = Component();
         final component3 = Component();
         component1.addAll([component2, component3]);
-        game.add(component1);
+        game.world.add(component1);
         await game.ready();
 
         expect(component1.isMounted, true);
@@ -690,14 +1024,14 @@ void main() {
         expect(component2.isMounted, false);
         expect(component3.isMounted, false);
 
-        game.add(component1);
-        game.add(component2);
+        game.world.add(component1);
+        game.world.add(component2);
         await game.ready();
 
         expect(component1.isMounted, true);
         expect(component2.isMounted, true);
         expect(component3.isMounted, true);
-        expect(game.children.length, 2);
+        expect(game.world.children.length, 2);
         expect(component1.children.length, 1);
 
         game.descendants().forEach((component) {
@@ -712,8 +1046,8 @@ void main() {
           game.pauseEngine();
 
           final component = Component();
-          await game.add(component);
-          game.remove(component);
+          await game.world.add(component);
+          game.world.remove(component);
 
           game.resumeEngine();
           game.update(0);
@@ -727,14 +1061,18 @@ void main() {
             10,
             _IdentifiableComponent.new,
           );
-          game.addAll(components);
+          game.world.addAll(components);
           await game.ready();
-          expect(game.children.length, 10);
-          game.removeWhere((c) => (c as _IdentifiableComponent).id.isEven);
+          expect(game.world.children.length, 10);
+          game.world.removeWhere(
+            (c) => (c as _IdentifiableComponent).id.isEven,
+          );
           game.update(0);
-          expect(game.children.length, 5);
+          expect(game.world.children.length, 5);
           expect(
-            game.children.every((c) => (c as _IdentifiableComponent).id.isOdd),
+            game.world.children.every(
+              (c) => (c as _IdentifiableComponent).id.isOdd,
+            ),
             true,
           );
         },
@@ -743,13 +1081,47 @@ void main() {
       testWithFlameGame(
         'removeWhere works before all components are mounted',
         (game) async {
-          game.add(_RemoveWhereComponent());
+          game.world.add(_RemoveWhereComponent());
           expect(
             () async {
               await game.ready();
             },
             returnsNormally,
           );
+        },
+      );
+
+      testWithFlameGame(
+        'removeAll(children) in onRemove detaches children',
+        (game) async {
+          final parent = _RemoveAllChildrenComponent();
+          final child = _LifecycleComponent('child')..addToParent(parent);
+          await game.world.add(parent);
+          await game.ready();
+          parent.removeFromParent();
+          game.update(0);
+          expect(parent.isMounted, false);
+          expect(child.isMounted, false);
+          expect(child.parent, isNull);
+          expect(parent.children.length, 0);
+          expect(parent.parent, isNull);
+        },
+      );
+
+      testWithFlameGame(
+        'children retain parent when ancestor is removed without explicit '
+        'child removal',
+        (game) async {
+          final parent = Component();
+          final child = _LifecycleComponent('child')..addToParent(parent);
+          await game.world.add(parent);
+          await game.ready();
+          parent.removeFromParent();
+          game.update(0);
+          expect(parent.isMounted, false);
+          expect(child.isMounted, false);
+          expect(child.parent, parent);
+          expect(parent.parent, isNull);
         },
       );
     });
@@ -773,48 +1145,151 @@ void main() {
       });
 
       testWithFlameGame('moving to sibling', (game) async {
-        final componentA = Component()..addToParent(game);
-        final componentB = Component()..addToParent(game);
+        final componentA = Component()..addToParent(game.world);
+        final componentB = Component()..addToParent(game.world);
         await game.ready();
-        expect(game.children.toList(), [componentA, componentB]);
+        expect(game.world.children.toList(), [componentA, componentB]);
         expect(componentA.hasChildren, false);
         expect(componentB.hasChildren, false);
 
         componentA.parent = componentB;
         await game.ready();
-        expect(game.children.toList(), [componentB]);
+        expect(game.world.children.toList(), [componentB]);
         expect(componentB.children.toList(), [componentA]);
         expect(componentA.parent, componentB);
       });
 
       testWithFlameGame('moving to parent', (game) async {
-        final parent = Component()..addToParent(game);
+        final parent = Component()..addToParent(game.world);
         final child = Component()..addToParent(parent);
         await game.ready();
-        expect(game.children.toList(), [parent]);
+        expect(game.world.children.toList(), [parent]);
         expect(parent.children.toList(), [child]);
 
-        child.parent = game;
+        child.parent = game.world;
         await game.ready();
-        expect(game.children.toList(), [parent, child]);
+        expect(game.world.children.toList(), [parent, child]);
         expect(parent.children.toList(), isEmpty);
       });
+    });
+
+    group('Rebalancing components', () {
+      testWithFlameGame(
+        'rebalance is correctly queued',
+        (game) async {
+          final c = Component();
+          await game.world.ensureAdd(c);
+
+          c.priority = 10;
+          expect(c.priority, 10);
+          expect(
+            game.queue.any(
+              (e) =>
+                  e.child == c &&
+                  e.parent == game.world &&
+                  e.kind == LifecycleEventKind.rebalance,
+            ),
+            isTrue,
+          );
+
+          await game.ready();
+          expect(c.priority, 10);
+          expect(game.queue.isEmpty, isTrue);
+        },
+      );
+
+      testWithFlameGame(
+        'the order of children is not changed until after rebalance',
+        (game) async {
+          final c1 = Component(priority: 2);
+          final c2 = Component(priority: 1);
+          await game.world.ensureAddAll([c1, c2]);
+
+          c1.priority = 0;
+          expect(c1.priority, 0);
+          expect(c2.priority, 1);
+          expect(
+            game.world.children.toList(),
+            [c2, c1],
+          );
+
+          game.update(0);
+          expect(c1.priority, 0);
+          expect(c2.priority, 1);
+          expect(
+            game.world.children.toList(),
+            [c1, c2],
+          );
+        },
+      );
+
+      testWithFlameGame(
+        'async rebalance, add and remove have no race condition',
+        (game) async {
+          final r = Random(69420);
+          for (var i = 0; i < 10; i++) {
+            game.world.add(Component());
+          }
+
+          Future<void> add() async {
+            final white = Component();
+            game.world.add(white);
+            await Future.delayed(
+              const Duration(milliseconds: 300),
+              white.removeFromParent,
+            );
+          }
+
+          Future<void> rebalance() async {
+            game.world.children.forEach((it) {
+              it.priority = r.nextInt(1_000);
+            });
+          }
+
+          var completed = 0;
+          var total = 0;
+          void waitFor(int milliseconds, Future<void> Function() fn) {
+            total++;
+            Future.delayed(
+              Duration(milliseconds: milliseconds),
+              fn,
+            ).whenComplete(() => completed++);
+          }
+
+          Future<void> start() async {
+            for (var i = 0; i < 100; i++) {
+              waitFor(17 * i, rebalance);
+              waitFor(31 * i, add);
+            }
+          }
+
+          waitFor(0, start);
+
+          while (completed < total || game.hasLifecycleEvents) {
+            game.update(0);
+            await Future.delayed(const Duration(milliseconds: 1));
+          }
+
+          await game.ready();
+          expect(game.world.children.length, 10);
+        },
+      );
     });
 
     group('descendants()', () {
       testWithFlameGame(
         'descendants in a deep component tree',
         (game) async {
-          expect(game.descendants().length, 0);
+          expect(game.world.descendants().length, 0);
           final component = Component()..add(Component()..add(Component()));
-          game.add(component);
+          game.world.add(component);
           expect(game.hasLifecycleEvents, true);
-          expect(game.descendants().length, 0);
+          expect(game.world.descendants().length, 0);
           await game.ready();
 
-          expect(game.descendants().length, 3);
+          expect(game.world.descendants().length, 3);
 
-          final descendantsWithSelf = game.descendants(includeSelf: true);
+          final descendantsWithSelf = game.world.descendants(includeSelf: true);
           expect(descendantsWithSelf.length, 4);
           for (final component in descendantsWithSelf) {
             expect(component.findGame() != null, true);
@@ -827,23 +1302,27 @@ void main() {
         'adding',
         (game) async {
           final component = Component()..add(Component()..add(Component()));
-          await game.add(component);
+          await game.world.add(component);
           await game.ready();
           expect(game.hasLifecycleEvents, false);
 
-          game.add(Component());
+          game.world.add(Component());
 
           expect(game.hasLifecycleEvents, true);
-          expect(game.descendants().length, 3);
+          expect(game.world.descendants().length, 3);
+          // Remember that CameraComponent, Viewport, Viewfinder, Backdrop and
+          // World are added by default.
+          expect(game.descendants().length, 8);
         },
       );
 
       testWithFlameGame(
         'order must adhere to the "depth-first search" algorithm',
         (game) async {
-          final componentA = Component()..addToParent(game);
-          final componentB = Component()..addToParent(game);
-          final componentC = Component()..addToParent(game);
+          final world = game.world;
+          final componentA = Component()..addToParent(world);
+          final componentB = Component()..addToParent(world);
+          final componentC = Component()..addToParent(world);
           final componentD = Component()..addToParent(componentB);
           final componentE = Component()..addToParent(componentB);
           final componentF = Component()..addToParent(componentE);
@@ -858,33 +1337,33 @@ void main() {
             componentC,
           ];
           expect(
-            game.descendants().toList(),
+            world.descendants().toList(),
             expectedOrder,
           );
           expect(
-            game.descendants(includeSelf: true).toList(),
-            [game, ...expectedOrder],
+            world.descendants(includeSelf: true).toList(),
+            [world, ...expectedOrder],
           );
           expect(
-            game.descendants(reversed: true).toList(),
+            world.descendants(reversed: true).toList(),
             expectedOrder.reversed.toList(),
           );
           expect(
-            game.descendants(reversed: true, includeSelf: true).toList(),
-            [...expectedOrder.reversed, game],
+            world.descendants(reversed: true, includeSelf: true).toList(),
+            [...expectedOrder.reversed, world],
           );
         },
       );
 
       testWithFlameGame('descendants() iterator is lazy', (game) async {
-        final componentA = Visitor()..addToParent(game);
-        final componentB = Visitor()..addToParent(game);
-        final componentC = Visitor()..addToParent(componentB);
-        final componentD = Visitor()..addToParent(componentB);
-        final componentE = Visitor()..addToParent(game);
+        final componentA = _Visitor()..addToParent(game);
+        final componentB = _Visitor()..addToParent(game);
+        final componentC = _Visitor()..addToParent(componentB);
+        final componentD = _Visitor()..addToParent(componentB);
+        final componentE = _Visitor()..addToParent(game);
         await game.ready();
 
-        game.descendants().whereType<Visitor>().firstWhere((component) {
+        game.descendants().whereType<_Visitor>().firstWhere((component) {
           component.visited = true;
           return component == componentC;
         });
@@ -898,19 +1377,19 @@ void main() {
       testWithFlameGame(
         'firstChild returns the first child on the matching type',
         (game) async {
-          final firstA = ComponentA();
-          final firstB = ComponentB();
+          final firstA = _ComponentA();
+          final firstB = _ComponentB();
 
           await game.ensureAdd(firstA);
-          await game.ensureAdd(ComponentA());
+          await game.ensureAdd(_ComponentA());
           await game.ensureAdd(firstB);
-          await game.ensureAdd(ComponentB());
+          await game.ensureAdd(_ComponentB());
 
-          final childA = game.firstChild<ComponentA>();
+          final childA = game.firstChild<_ComponentA>();
           expect(childA, isNotNull);
           expect(childA, equals(firstA));
 
-          final childB = game.firstChild<ComponentB>();
+          final childB = game.firstChild<_ComponentB>();
           expect(childB, isNotNull);
           expect(childB, equals(firstB));
 
@@ -922,19 +1401,19 @@ void main() {
       testWithFlameGame(
         'lastChild returns the last child on the matching type',
         (game) async {
-          final lastA = ComponentA();
-          final lastB = ComponentB();
+          final lastA = _ComponentA();
+          final lastB = _ComponentB();
 
-          await game.ensureAdd(ComponentA());
+          await game.ensureAdd(_ComponentA());
           await game.ensureAdd(lastA);
-          await game.ensureAdd(ComponentB());
+          await game.ensureAdd(_ComponentB());
           await game.ensureAdd(lastB);
 
-          final childA = game.lastChild<ComponentA>();
+          final childA = game.lastChild<_ComponentA>();
           expect(childA, isNotNull);
           expect(childA, equals(lastA));
 
-          final childB = game.lastChild<ComponentB>();
+          final childB = game.lastChild<_ComponentB>();
           expect(childB, isNotNull);
           expect(childB, equals(lastB));
 
@@ -959,8 +1438,8 @@ void main() {
       );
 
       testWithFlameGame(
-        'after adding several childs using addAll the method onChildrenChanged '
-        'should be called list.length times',
+        'after adding several children using addAll the method '
+        'onChildrenChanged should be called list.length times',
         (game) async {
           final list = [Component(), Component()];
           final parent = _OnChildrenChangedComponent();
@@ -1022,21 +1501,22 @@ void main() {
 
     group('componentsAtPoint()', () {
       testWithFlameGame('nested components', (game) async {
-        final compA = PositionComponent()
+        final world = game.world;
+        final componentA = PositionComponent()
           ..size = Vector2(200, 150)
           ..scale = Vector2.all(2)
           ..position = Vector2(350, 50)
-          ..addToParent(game);
-        final compB = CircleComponent(radius: 10)
+          ..addToParent(world);
+        final componentB = CircleComponent(radius: 10)
           ..position = Vector2(150, 75)
           ..anchor = Anchor.center
-          ..addToParent(compA);
+          ..addToParent(componentA);
         await game.ready();
 
         void matchComponentsAtPoint(Vector2 point, List<_Pair> expected) {
           final nested = <Vector2>[];
           var i = 0;
-          for (final component in game.componentsAtPoint(point, nested)) {
+          for (final component in world.componentsAtPoint(point, nested)) {
             expect(i, lessThan(expected.length));
             expect(component, expected[i].component);
             expect(nested, expected[i].points);
@@ -1046,26 +1526,56 @@ void main() {
         }
 
         matchComponentsAtPoint(Vector2(0, 0), [
-          _Pair(game, [Vector2(0, 0)])
+          _Pair(world, [Vector2(0, 0)]),
         ]);
         matchComponentsAtPoint(Vector2(400, 100), [
-          _Pair(compA, [Vector2(400, 100), Vector2(25, 25)]),
-          _Pair(game, [Vector2(400, 100)]),
+          _Pair(componentA, [Vector2(400, 100), Vector2(25, 25)]),
+          _Pair(world, [Vector2(400, 100)]),
         ]);
         matchComponentsAtPoint(Vector2(650, 200), [
-          _Pair(compB, [Vector2(650, 200), Vector2(150, 75), Vector2(10, 10)]),
-          _Pair(compA, [Vector2(650, 200), Vector2(150, 75)]),
-          _Pair(game, [Vector2(650, 200)]),
+          _Pair(
+            componentB,
+            [Vector2(650, 200), Vector2(150, 75), Vector2(10, 10)],
+          ),
+          _Pair(componentA, [Vector2(650, 200), Vector2(150, 75)]),
+          _Pair(world, [Vector2(650, 200)]),
         ]);
         matchComponentsAtPoint(Vector2(664, 214), [
-          _Pair(compB, [Vector2(664, 214), Vector2(157, 82), Vector2(17, 17)]),
-          _Pair(compA, [Vector2(664, 214), Vector2(157, 82)]),
-          _Pair(game, [Vector2(664, 214)]),
+          _Pair(
+            componentB,
+            [Vector2(664, 214), Vector2(157, 82), Vector2(17, 17)],
+          ),
+          _Pair(componentA, [Vector2(664, 214), Vector2(157, 82)]),
+          _Pair(world, [Vector2(664, 214)]),
         ]);
         matchComponentsAtPoint(Vector2(664, 216), [
-          _Pair(compA, [Vector2(664, 216), Vector2(157, 83)]),
-          _Pair(game, [Vector2(664, 216)]),
+          _Pair(componentA, [Vector2(664, 216), Vector2(157, 83)]),
+          _Pair(world, [Vector2(664, 216)]),
         ]);
+      });
+    });
+
+    group('findRootGame()', () {
+      testWithFlameGame('finds root game in nested game structure', (
+        game,
+      ) async {
+        final component = Component();
+        await game.ensureAdd(
+          FlameGame(
+            children: [
+              Component(children: [component]),
+            ],
+          ),
+        );
+        expect(component.findRootGame(), game);
+      });
+
+      testWithFlameGame('finds root game in non-nested game structure', (
+        game,
+      ) async {
+        final component = Component();
+        await game.ensureAdd(component);
+        expect(component.findRootGame(), game);
       });
     });
 
@@ -1074,13 +1584,19 @@ void main() {
         final component0 = Component();
         expect(component0.children.strictMode, false);
 
-        Component.childrenFactory = () => ComponentSet(strictMode: true);
+        Component.childrenFactory = () => OrderedSet.mapping<num, Component>(
+          (e) => e.priority,
+          // ignore: avoid_redundant_argument_values
+          strictMode: true,
+        );
         final component1 = Component();
         final component2 = Component();
         component1.add(component2);
         component2.add(Component());
-        expect(component1.children.strictMode, true);
-        expect(component2.children.strictMode, true);
+        expect(component1.children, isInstanceOf<MappingOrderedSet>());
+        expect(component1.children.strictMode, isTrue);
+        expect(component2.children, isInstanceOf<MappingOrderedSet>());
+        expect(component2.children.strictMode, isTrue);
       });
 
       testWithFlameGame('initially same debugMode as parent', (game) async {
@@ -1089,7 +1605,7 @@ void main() {
         parent.debugMode = true;
 
         parent.add(child);
-        game.add(parent);
+        game.world.add(parent);
         await game.ready();
 
         expect(child.debugMode, true);
@@ -1105,7 +1621,7 @@ void main() {
         grandParent.add(parent);
         grandParent.debugMode = true;
 
-        game.add(grandParent);
+        game.world.add(grandParent);
         await game.ready();
 
         expect(child.debugMode, true);
@@ -1116,21 +1632,21 @@ void main() {
       testWithFlameGame(
         'propagateToChildren visits children in the correct order',
         (game) async {
-          final component1 = IntComponent()..addToParent(game);
-          final component2 = IntComponent()..addToParent(game);
-          final component3 = IntComponent()..addToParent(component2);
-          final component4 = IntComponent()..addToParent(component2);
+          final component1 = _IntComponent()..addToParent(game.world);
+          final component2 = _IntComponent()..addToParent(game.world);
+          final component3 = _IntComponent()..addToParent(component2);
+          final component4 = _IntComponent()..addToParent(component2);
           await game.ready();
 
           var order = 0;
-          game.propagateToChildren(
+          game.world.propagateToChildren(
             (component) {
               order += 1;
-              if (component is IntComponent) {
+              if (component is _IntComponent) {
                 expect(component.value, 0);
                 component.value = order;
               } else {
-                expect(component, equals(game));
+                expect(component, equals(game.world));
                 expect(order, 5);
               }
               return true;
@@ -1159,7 +1675,7 @@ void main() {
               self.children.elementAt(0).add(Component());
             },
           );
-          game.add(component);
+          game.world.add(component);
           await game.ready();
 
           expect(component.isMounted, true);
@@ -1169,10 +1685,10 @@ void main() {
       );
 
       testWithFlameGame(
-        'Components can be retrived via a named key',
+        'Components can be retrieved via a named key',
         (game) async {
-          final component = ComponentA(key: ComponentKey.named('A'));
-          game.add(component);
+          final component = _ComponentA(key: ComponentKey.named('A'));
+          game.world.add(component);
           await game.ready();
 
           expect(ComponentKey.named('A'), equals(ComponentKey.named('A')));
@@ -1183,15 +1699,15 @@ void main() {
       );
 
       testWithFlameGame(
-        'Components can be retrived via an unique key',
+        'Components can be retrieved via an unique key',
         (game) async {
           final key1 = ComponentKey.unique();
           final key2 = ComponentKey.unique();
-          final component1 = ComponentA(key: key1);
-          final component2 = ComponentA(key: key2);
+          final component1 = _ComponentA(key: key1);
+          final component2 = _ComponentA(key: key2);
 
-          game.add(component1);
-          game.add(component2);
+          game.world.add(component1);
+          game.world.add(component2);
           await game.ready();
 
           expect(key1, isNot(equals(key2)));
@@ -1207,10 +1723,10 @@ void main() {
       );
 
       testWithFlameGame(
-        'Components can be retrived via their name',
+        'Components can be retrieved via their name',
         (game) async {
-          final component = ComponentA(key: ComponentKey.named('A'));
-          game.add(component);
+          final component = _ComponentA(key: ComponentKey.named('A'));
+          game.world.add(component);
           await game.ready();
 
           final retrieved = game.findByKeyName('A');
@@ -1231,9 +1747,9 @@ void main() {
         'findByKey returns null when the component is removed',
         (game) async {
           final key = ComponentKey.unique();
-          final component = ComponentA(key: key);
+          final component = _ComponentA(key: key);
 
-          game.add(component);
+          game.world.add(component);
           await game.ready();
 
           final retrieved1 = game.findByKey(key);
@@ -1248,13 +1764,36 @@ void main() {
       );
 
       testWithFlameGame(
+        'Removed keys can be reused by components',
+        (game) async {
+          final key = ComponentKey.named('A');
+          final parent1 = Component(children: [_ComponentA(key: key)]);
+
+          game.world.add(parent1);
+          await game.ready();
+
+          parent1.removeFromParent();
+          await game.ready();
+
+          final component = _ComponentA(key: key);
+          final parent2 = Component(children: [component]);
+
+          game.world.add(parent2);
+          await game.ready();
+
+          final retrieved1 = game.findByKey(key);
+          expect(retrieved1, equals(component));
+        },
+      );
+
+      testWithFlameGame(
         'Throws assertion error when registering a component with the same key',
         (game) async {
-          final component = ComponentA(key: ComponentKey.named('A'));
-          final component2 = ComponentA(key: ComponentKey.named('A'));
+          final component = _ComponentA(key: ComponentKey.named('A'));
+          final component2 = _ComponentA(key: ComponentKey.named('A'));
 
-          game.add(component);
-          game.add(component2);
+          game.world.add(component);
+          game.world.add(component2);
 
           await expectLater(
             () => game.ready(),
@@ -1272,15 +1811,15 @@ void main() {
   });
 }
 
-class ComponentA extends Component {
-  ComponentA({super.key});
+class _ComponentA extends Component {
+  _ComponentA({super.key});
 }
 
-class ComponentB extends Component {
-  ComponentB({super.key});
+class _ComponentB extends Component {
+  _ComponentB();
 }
 
-class ComponentWithSizeHistory extends Component {
+class _ComponentWithSizeHistory extends Component {
   List<Vector2> history = [];
 
   @override
@@ -1290,16 +1829,16 @@ class ComponentWithSizeHistory extends Component {
   }
 }
 
-class Visitor extends Component {
+class _Visitor extends Component {
   bool visited = false;
 }
 
-class IntComponent extends Component {
+class _IntComponent extends Component {
   int value = 0;
 }
 
-class TwoChildrenComponent extends Component {
-  TwoChildrenComponent({super.children});
+class _TwoChildrenComponent extends Component {
+  _TwoChildrenComponent({super.children});
 
   late final Component child1;
   late final Component child2;
@@ -1313,11 +1852,11 @@ class TwoChildrenComponent extends Component {
   }
 }
 
-class LifecycleComponent extends Component {
+class _LifecycleComponent extends Component {
   final List<String> events = [];
   final String name;
 
-  LifecycleComponent([this.name = '']);
+  _LifecycleComponent([this.name = '']);
 
   int countEvents(String event) {
     return events.where((e) => e == event).length;
@@ -1369,8 +1908,8 @@ class _SlowLoadingComponent extends Component {
   }
 }
 
-class SlowComponent extends Component {
-  SlowComponent(this.name, this.loadTime);
+class _SlowComponent extends Component {
+  _SlowComponent(this.name, this.loadTime);
   final double loadTime;
   final String name;
 
@@ -1549,4 +2088,22 @@ FlameTester<_DetachableFlameGame> _myDetachableGame({required bool open}) {
       await tester.pumpWidget(_Wrapper(open: open, child: gameWidget));
     },
   );
+}
+
+class _ComponentWithChildrenRemoveAll extends Component {
+  @override
+  void onMount() {
+    super.onMount();
+
+    add(Component());
+    removeAll(children);
+  }
+}
+
+class _RemoveAllChildrenComponent extends Component {
+  @override
+  void onRemove() {
+    super.onRemove();
+    removeAll(children);
+  }
 }

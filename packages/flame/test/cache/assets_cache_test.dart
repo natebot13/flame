@@ -7,7 +7,7 @@ import 'package:mocktail/mocktail.dart';
 
 import '../fixtures/fixture_reader.dart';
 
-class _AssetsCacheMock extends Mock implements AssetsCache {}
+class _MockAssetBundle extends Mock implements AssetBundle {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,8 +20,7 @@ void main() {
       expect(file, isA<String>());
 
       expect(
-        () async =>
-            assetsCache.readBinaryFile(fixture('test_text_file.txt').path),
+        () => assetsCache.readBinaryFile(fixture('test_text_file.txt').path),
         failsAssert('"$fileName" was previously loaded as a text file'),
       );
     });
@@ -39,7 +38,7 @@ void main() {
       expect(file, isA<Uint8List>());
 
       expect(
-        () async => assetsCache.readFile(fixture('cave_ace.fa').path),
+        () => assetsCache.readFile(fixture('cave_ace.fa').path),
         failsAssert('"$fileName" was previously loaded as a binary file'),
       );
     });
@@ -51,9 +50,8 @@ void main() {
       final file = await assetsCache.readFile(fileName);
       expect(file, isA<String>());
 
-      final assetsCacheMock = _AssetsCacheMock();
-      assetsCacheMock.clear(fileName);
-      verify(() => assetsCacheMock.clear(fileName)).called(1);
+      assetsCache.clear(fileName);
+      expect(assetsCache.cacheCount, equals(0));
     });
 
     test('clearCache', () async {
@@ -63,14 +61,8 @@ void main() {
       final file = await assetsCache.readFile(fileName);
       expect(file, isA<String>());
 
-      final assetsCacheMock = _AssetsCacheMock();
-      assetsCacheMock.clearCache();
-      verify(assetsCacheMock.clearCache).called(1);
-
-      // If all file was not clear from cache then it will not readBinaryFile
       assetsCache.clearCache();
-      final fileTxtAsBinary = await assetsCache.readBinaryFile(fileName);
-      expect(fileTxtAsBinary, isA<Uint8List>());
+      expect(assetsCache.cacheCount, equals(0));
     });
 
     testWithFlameGame(
@@ -87,5 +79,77 @@ void main() {
         expect(game.assets, equals(Flame.assets));
       },
     );
+
+    test('bundle can be overridden', () async {
+      final bundle = _MockAssetBundle();
+      when(() => bundle.loadString(any())).thenAnswer((_) async => 'Two ducks');
+
+      final cache = AssetsCache(bundle: bundle);
+
+      final result = await cache.readFile('duck_count');
+      expect(result, equals('Two ducks'));
+      verify(() => bundle.loadString('assets/duck_count')).called(1);
+    });
+
+    test('loads from a package', () async {
+      final bundle = _MockAssetBundle();
+      when(
+        () => bundle.loadString(any()),
+      ).thenAnswer((_) async => 'Three ducks');
+
+      final cache = AssetsCache(bundle: bundle);
+
+      final result = await cache.readFile('duck_count', package: 'my_pkg');
+      expect(result, equals('Three ducks'));
+      verify(
+        () => bundle.loadString('packages/my_pkg/assets/duck_count'),
+      ).called(1);
+    });
+
+    group('fromCache', () {
+      test('returns cached string asset', () async {
+        final assetsCache = AssetsCache(prefix: '');
+        final fileName = fixture('test_text_file.txt').path;
+
+        await assetsCache.readFile(fileName);
+
+        final result = assetsCache.fromCache<String>(fileName);
+        expect(
+          result,
+          equals(
+            'This is sample text file for AssetsCache Unit testing.',
+          ),
+        );
+      });
+
+      test('returns cached binary asset', () async {
+        final assetsCache = AssetsCache(prefix: '');
+        final fileName = fixture('cave_ace.fa').path;
+
+        await assetsCache.readBinaryFile(fileName);
+        final result = assetsCache.fromCache<Uint8List>(fileName);
+        expect(result, isA<Uint8List>());
+      });
+
+      test('returns cached json asset', () async {
+        final assetsCache = AssetsCache(prefix: '');
+        final fileName = fixture('chopper.json').path;
+        final file = await assetsCache.readJson(fileName);
+        expect(file, isA<Map<String, dynamic>>());
+
+        await assetsCache.readJson(fileName);
+        final result = assetsCache.fromCache<Map<String, dynamic>>(fileName);
+        expect(result, isA<Map<String, dynamic>>());
+      });
+
+      test('throws assertion when asset not in cache', () {
+        final assetsCache = AssetsCache(prefix: '');
+
+        expect(
+          () => assetsCache.fromCache<String>('nonexistent.txt'),
+          throwsA(isA<AssertionError>()),
+        );
+      });
+    });
   });
 }

@@ -11,10 +11,10 @@ import 'package:padracing/tire.dart';
 
 class Car extends BodyComponent<PadRacingGame> {
   Car({required this.playerNumber, required this.cameraComponent})
-      : super(
-          priority: 3,
-          paint: Paint()..color = colors[playerNumber],
-        );
+    : super(
+        priority: 3,
+        paint: Paint()..color = colors[playerNumber],
+      );
 
   static final colors = [
     GameColors.green.color,
@@ -102,7 +102,7 @@ class Car extends BodyComponent<PadRacingGame> {
       final isLeftTire = i.isEven;
       return Tire(
         car: this,
-        pressedKeys: gameRef.pressedKeySets[playerNumber],
+        pressedKeys: game.pressedKeySets[playerNumber],
         isFrontTire: isFrontTire,
         isLeftTire: isLeftTire,
         jointDef: jointDef,
@@ -110,7 +110,7 @@ class Car extends BodyComponent<PadRacingGame> {
       );
     });
 
-    gameRef.cameraWorld.addAll(tires);
+    game.world.addAll(tires);
     return body;
   }
 

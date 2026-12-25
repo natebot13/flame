@@ -3,24 +3,27 @@ import 'dart:math';
 import 'package:flame/components.dart';
 import 'package:flame/extensions.dart';
 import 'package:flame/geometry.dart';
-import 'package:flame/src/effects/provider_interfaces.dart';
-import 'package:flame/src/utils/solve_quadratic.dart';
-import 'package:meta/meta.dart';
+import 'package:flame/src/math/solve_quadratic.dart';
 
-class CircleComponent extends ShapeComponent implements SizeProvider {
+class CircleComponent extends ShapeComponent {
   /// With this constructor you can create your [CircleComponent] from a radius
   /// and a position. It will also calculate the bounding rectangle [size] for
   /// the [CircleComponent].
   CircleComponent({
     double? radius,
     super.position,
+    super.scale,
     super.angle,
     super.anchor,
     super.children,
     super.priority,
     super.paint,
     super.paintLayers,
-  }) : super(size: Vector2.all((radius ?? 0) * 2));
+    super.key,
+  }) : super(size: Vector2.all((radius ?? 0) * 2)) {
+    _updateCenterOffset();
+    size.addListener(_updateCenterOffset);
+  }
 
   /// With this constructor you define the [CircleComponent] in relation to the
   /// [parentSize]. For example having a [relation] of 0.5 would create a circle
@@ -29,21 +32,23 @@ class CircleComponent extends ShapeComponent implements SizeProvider {
     double relation, {
     required Vector2 parentSize,
     super.position,
+    super.scale,
     super.angle,
     super.anchor,
     super.paint,
     super.paintLayers,
-  }) : super(size: Vector2.all(relation * min(parentSize.x, parentSize.y)));
-
-  @override
-  @mustCallSuper
-  Future<void> onLoad() async {
-    void updateCenterOffset() => _centerOffset = Offset(size.x / 2, size.y / 2);
-    size.addListener(updateCenterOffset);
-    updateCenterOffset();
+    super.children,
+    super.key,
+  }) : super(size: Vector2.all(relation * min(parentSize.x, parentSize.y))) {
+    _updateCenterOffset();
+    size.addListener(_updateCenterOffset);
   }
 
-  late Offset _centerOffset;
+  Offset _centerOffset = Offset.zero;
+
+  void _updateCenterOffset() {
+    _centerOffset = Offset(size.x / 2, size.y / 2);
+  }
 
   /// Get the radius of the circle before scaling.
   double get radius {
@@ -125,7 +130,8 @@ class CircleComponent extends ShapeComponent implements SizeProvider {
       ..sub(absoluteCenter); // from - absoluteCenter
     final a = _delta21.length2;
     final b = 2 * _delta21.dot(_delta10);
-    final c = _delta10.length2 - radius * radius;
+    final effectiveRadius = scaledRadius;
+    final c = _delta10.length2 - effectiveRadius * effectiveRadius;
 
     return solveQuadratic(a, b, c)
         .where((t) => t > 0 && t <= 1)

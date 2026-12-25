@@ -26,7 +26,7 @@ enum HeartState {
 }
 
 class HeartHealthComponent extends SpriteGroupComponent<HeartState>
-    with HasGameRef<EmberQuestGame> {
+    with HasGameReference<EmberQuestGame> {
   final int heartNumber;
 
   HeartHealthComponent({
@@ -73,7 +73,7 @@ class HeartHealthComponent extends SpriteGroupComponent<HeartState>
 
 ```
 
-The `HeartHealthComponent` is just a [SpriteGroupComponent](../../flame/components.md#spritegroup)
+The `HeartHealthComponent` is just a [SpriteGroupComponent](../../flame/components/sprite_components.md#spritegroupcomponent)
 that uses the heart images that were created early on. The unique thing that is being done, is when
 the component is created, it requires a `heartNumber`, so in the `update` method, we check to see if
 the `game.health` is less than the `heartNumber` and if so, change the state of the component to
@@ -88,7 +88,7 @@ import 'package:flutter/material.dart';
 import '../ember_quest.dart';
 import 'heart.dart';
 
-class Hud extends PositionComponent with HasGameRef<EmberQuestGame> {
+class Hud extends PositionComponent with HasGameReference<EmberQuestGame> {
   Hud({
     super.position,
     super.size,
@@ -149,10 +149,10 @@ class Hud extends PositionComponent with HasGameRef<EmberQuestGame> {
 In the `onLoad` method, you can see where we loop from 1 to the `game.health` amount, to create
 the number of hearts necessary. The last step is to add the hud to the game.
 
-Go to 'lib/ember_quest.dart` and add the following code in the `initializeGame` method:
+Go to `lib/ember_quest.dart` and add the following code in the `initializeGame` method:
 
 ```dart
-cameraComponent.viewport.add(Hud());
+camera.viewport.add(Hud());
 ```
 
 If the auto-import did not occur, you will need to add:

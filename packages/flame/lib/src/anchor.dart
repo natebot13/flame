@@ -49,12 +49,14 @@ class Anchor {
   Vector2 toOtherAnchorPosition(
     Vector2 position,
     Anchor otherAnchor,
-    Vector2 size,
-  ) {
+    Vector2 size, {
+    Vector2? out,
+  }) {
     if (this == otherAnchor) {
       return position;
     } else {
-      return Vector2(otherAnchor.x - x, otherAnchor.y - y)
+      return (out ?? Vector2.zero())
+        ..setValues(otherAnchor.x - x, otherAnchor.y - y)
         ..multiply(size)
         ..add(position);
     }
@@ -66,6 +68,17 @@ class Anchor {
   String get name {
     return _valueNames[this] ?? 'Anchor($x, $y)';
   }
+
+  /// Returns the anchor on the opposite side of this anchor.
+  Anchor get opposite => Anchor(1 - x, 1 - y);
+
+  @override
+  bool operator ==(Object other) {
+    return other is Anchor && x == other.x && y == other.y;
+  }
+
+  @override
+  int get hashCode => x.hashCode * 31 + y.hashCode;
 
   /// Returns a string representation of this Anchor.
   ///
@@ -106,12 +119,4 @@ class Anchor {
       return Anchor(double.parse(matches![0]!), double.parse(matches[1]!));
     }
   }
-
-  @override
-  bool operator ==(Object other) {
-    return other is Anchor && x == other.x && y == other.y;
-  }
-
-  @override
-  int get hashCode => x.hashCode * 31 + y.hashCode;
 }

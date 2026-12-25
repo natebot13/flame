@@ -1,3 +1,156 @@
+## 0.4.3+23
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+22
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+21
+
+ - **FIX**: Bump Flutter min version to 3.41.0 ([#3807](https://github.com/flame-engine/flame/issues/3807)). ([0d505304](https://github.com/flame-engine/flame/commit/0d50530485e5be9ce1c9138a5b437607c7c5c628))
+
+## 0.4.2+20
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+19
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+18
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+17
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+16
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+15
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+14
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+13
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+12
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+11
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+10
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+9
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+8
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+7
+
+ - **DOCS**: Fix workflow status badge paths ([#3517](https://github.com/flame-engine/flame/issues/3517)). ([149f16fe](https://github.com/flame-engine/flame/commit/149f16fe29f1fb14b3612964b2226c9c5c7daf95))
+
+## 0.4.2+6
+
+ - **DOCS**: Remove AI assist badges ([#3477](https://github.com/flame-engine/flame/issues/3477)). ([51d7fbc0](https://github.com/flame-engine/flame/commit/51d7fbc06d88adec2e0238c9c4738893b807ec80))
+
+## 0.4.2+5
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+4
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+3
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+2
+
+ - Update a dependency to the latest release.
+
+## 0.4.2+1
+
+ - Update a dependency to the latest release.
+
+## 0.4.2
+
+ - **DOCS**: Add AI assist badge to readme(s) ([#3226](https://github.com/flame-engine/flame/issues/3226)). ([380d6aa9](https://github.com/flame-engine/flame/commit/380d6aa946d6b852c55f4ebbfce53d2087287fa2))
+
+## 0.4.1
+
+## 0.4.0+1
+
+ - Update a dependency to the latest release.
+
+## 0.4.0
+
+> Note: This release has breaking changes.
+
+ - **BREAKING** **FIX**: Migrate from `RawKeyEvent` to `KeyEvent` ([#3002](https://github.com/flame-engine/flame/issues/3002)). ([330862c9](https://github.com/flame-engine/flame/commit/330862c98ecc7ed8d94e7cae0c34cd5781da0007))
+
+## 0.3.0+8
+
+ - Update a dependency to the latest release.
+
+## 0.3.0+7
+
+ - Update a dependency to the latest release.
+
+## 0.3.0+6
+
+ - Update a dependency to the latest release.
+
+## 0.3.0+5
+
+ - Update a dependency to the latest release.
+
+## 0.3.0+4
+
+ - Update a dependency to the latest release.
+
+## 0.3.0+3
+
+ - Update a dependency to the latest release.
+
+## 0.3.0+2
+
+ - **REFACTOR**: Remove unnecessary 'async' keyword across the codebase [DCM] ([#2803](https://github.com/flame-engine/flame/issues/2803)). ([2dfe0e5a](https://github.com/flame-engine/flame/commit/2dfe0e5a431213c7148ab6389e3e8c8dc49fbf3d))
+ - **FIX**: Duration in `LottieRenderer` rounds down milliseconds ([#2808](https://github.com/flame-engine/flame/issues/2808)). ([cccae2e1](https://github.com/flame-engine/flame/commit/cccae2e1476de456c15ee3779b746f5fe6dadee2))
+
+## 0.3.0+1
+
+ - Update a dependency to the latest release.
+
+## 0.3.0
+
+> Note: This release has breaking changes.
+
+ - **REFACTOR**: Enable DCM linting ([#2667](https://github.com/flame-engine/flame/issues/2667)). ([27a8fd61](https://github.com/flame-engine/flame/commit/27a8fd61cb7f62513e07a93ff61cf03b426353f2))
+ - **REFACTOR**: Fix lint issues across the codebase ([#2672](https://github.com/flame-engine/flame/issues/2672)). ([6fe9a247](https://github.com/flame-engine/flame/commit/6fe9a24778fbe1e9cb74ec0d50d71eae7b1a048e))
+ - **BREAKING** **FEAT**: Add CameraComponent to FlameGame ([#2740](https://github.com/flame-engine/flame/issues/2740)). ([7c2f4000](https://github.com/flame-engine/flame/commit/7c2f4000761580dbabb5d73b27f64d5819b34e8d))
+
+## 0.2.1+1
+
+ - Update a dependency to the latest release.
+
 ## 0.2.1
 
  - **FIX**: Update sdk constraints to >=3.0.0 ([#2554](https://github.com/flame-engine/flame/issues/2554)). ([2f71e06e](https://github.com/flame-engine/flame/commit/2f71e06eb86ffc65cd459c4d722eee2470be13e5))

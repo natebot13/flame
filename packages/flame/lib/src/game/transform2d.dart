@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flame/geometry.dart' as geometry;
 import 'package:flame/src/game/notifying_vector2.dart';
 import 'package:flutter/foundation.dart';
-import 'package:vector_math/vector_math_64.dart';
+import 'package:vector_math/vector_math.dart';
 
 /// This class describes a generic 2D transform, which is a combination of
 /// translations, rotations, reflections and scaling. These transforms are
@@ -30,19 +31,19 @@ import 'package:vector_math/vector_math_64.dart';
 class Transform2D extends ChangeNotifier {
   final Matrix4 _transformMatrix;
   bool _recalculate;
+  bool _isBatchUpdating = false;
   double _angle;
   final NotifyingVector2 _position;
   final NotifyingVector2 _scale;
   final NotifyingVector2 _offset;
-  static const tau = 2 * math.pi;
 
   Transform2D()
-      : _transformMatrix = Matrix4.identity(),
-        _recalculate = true,
-        _angle = 0,
-        _position = NotifyingVector2.zero(),
-        _scale = NotifyingVector2.all(1),
-        _offset = NotifyingVector2.zero() {
+    : _transformMatrix = Matrix4.identity(),
+      _recalculate = true,
+      _angle = 0,
+      _position = NotifyingVector2.zero(),
+      _scale = NotifyingVector2.all(1),
+      _offset = NotifyingVector2.zero() {
     _position.addListener(_markAsModified);
     _scale.addListener(_markAsModified);
     _offset.addListener(_markAsModified);
@@ -59,10 +60,13 @@ class Transform2D extends ChangeNotifier {
 
   /// Set this to the values of the [other] [Transform2D].
   void setFrom(Transform2D other) {
+    _isBatchUpdating = true;
     angle = other.angle;
     position = other.position;
     scale = other.scale;
     offset = other.offset;
+    _isBatchUpdating = false;
+    notifyListeners();
   }
 
   /// Check whether this transform is equal to [other], up to the given
@@ -73,9 +77,10 @@ class Transform2D extends ChangeNotifier {
   ///
   /// The [tolerance] parameter is in absolute units, not relative.
   bool closeTo(Transform2D other, {double tolerance = 1e-10}) {
-    final deltaAngle = (angle - other.angle) % tau;
+    final deltaAngle = (angle - other.angle) % geometry.tau;
     assert(deltaAngle >= 0);
-    return (deltaAngle <= tolerance || deltaAngle >= tau - tolerance) &&
+    return (deltaAngle <= tolerance ||
+            deltaAngle >= geometry.tau - tolerance) &&
         (position.x - other.position.x).abs() <= tolerance &&
         (position.y - other.position.y).abs() <= tolerance &&
         (scale.x - other.scale.x).abs() <= tolerance &&
@@ -110,9 +115,9 @@ class Transform2D extends ChangeNotifier {
   }
 
   /// Similar to [angle], but uses degrees instead of radians.
-  double get angleDegrees => _angle * (360 / tau);
+  double get angleDegrees => _angle * (360 / geometry.tau);
   set angleDegrees(double a) {
-    _angle = a * (tau / 360);
+    _angle = a * (geometry.tau / 360);
     _markAsModified();
   }
 
@@ -175,14 +180,53 @@ class Transform2D extends ChangeNotifier {
     return _transformMatrix;
   }
 
+  set transformMatrix(Matrix4 value) {
+    assert(
+      value.storage[2] == 0 &&
+          value.storage[3] == 0 &&
+          value.storage[6] == 0 &&
+          value.storage[7] == 0 &&
+          value.storage[8] == 0 &&
+          value.storage[9] == 0 &&
+          value.storage[10] == 1 &&
+          value.storage[11] == 0 &&
+          value.storage[14] == 0 &&
+          value.storage[15] == 1,
+      'The provided matrix is not a valid 2D transformation',
+    );
+    _transformMatrix.setFrom(value);
+    _recalculate = false;
+
+    final storage = _transformMatrix.storage;
+    _isBatchUpdating = true;
+    final determinant = storage[0] * storage[5] - storage[1] * storage[4];
+    _scale.x = math.sqrt(storage[0] * storage[0] + storage[1] * storage[1]);
+    if (_scale.x == 0) {
+      _angle = math.atan2(-storage[4], storage[5]);
+      _scale.y = math.sqrt(storage[4] * storage[4] + storage[5] * storage[5]);
+    } else {
+      _angle = math.atan2(storage[1], storage[0]);
+      _scale.y = determinant / _scale.x;
+    }
+
+    _position.x =
+        storage[12] - (storage[0] * _offset.x + storage[4] * _offset.y);
+    _position.y =
+        storage[13] - (storage[1] * _offset.x + storage[5] * _offset.y);
+    _isBatchUpdating = false;
+    notifyListeners();
+  }
+
   /// Transform [point] from local coordinates into the parent coordinate space.
   /// Effectively, this function applies the current transform to [point].
-  Vector2 localToGlobal(Vector2 point) {
+  ///
+  /// Use [output] to send in a Vector2 object that will be used to avoid
+  /// creating a new Vector2 object in this method.
+  Vector2 localToGlobal(Vector2 point, {Vector2? output}) {
     final m = transformMatrix.storage;
-    return Vector2(
-      m[0] * point.x + m[4] * point.y + m[12],
-      m[1] * point.x + m[5] * point.y + m[13],
-    );
+    final x = m[0] * point.x + m[4] * point.y + m[12];
+    final y = m[1] * point.x + m[5] * point.y + m[13];
+    return (output?..setValues(x, y)) ?? Vector2(x, y);
   }
 
   /// Transform [point] from the global coordinate space into the local
@@ -192,7 +236,9 @@ class Transform2D extends ChangeNotifier {
   /// If the current transform is degenerate due to one of the scale
   /// factors being 0, then this method will return a zero vector.
   ///
-  Vector2 globalToLocal(Vector2 point) {
+  /// Use [output] to send in a Vector2 object that will be used to avoid
+  /// creating a new Vector2 object in this method.
+  Vector2 globalToLocal(Vector2 point, {Vector2? output}) {
     // Here we rely on the fact that in the transform matrix only elements
     // `m[0]`, `m[1]`, `m[4]`, `m[5]`, `m[12]`, and `m[13]` are modified.
     // This greatly simplifies computation of the inverse matrix.
@@ -201,10 +247,9 @@ class Transform2D extends ChangeNotifier {
     if (det != 0) {
       det = 1 / det;
     }
-    return Vector2(
-      ((point.x - m[12]) * m[5] - (point.y - m[13]) * m[4]) * det,
-      ((point.y - m[13]) * m[0] - (point.x - m[12]) * m[1]) * det,
-    );
+    final x = ((point.x - m[12]) * m[5] - (point.y - m[13]) * m[4]) * det;
+    final y = ((point.y - m[13]) * m[0] - (point.x - m[12]) * m[1]) * det;
+    return (output?..setValues(x, y)) ?? Vector2(x, y);
   }
 
   /// Whether the transform represents a pure translation, i.e. a transform of
@@ -228,6 +273,8 @@ class Transform2D extends ChangeNotifier {
 
   void _markAsModified() {
     _recalculate = true;
-    notifyListeners();
+    if (!_isBatchUpdating) {
+      notifyListeners();
+    }
   }
 }

@@ -1,16 +1,17 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:flame/components.dart';
+import 'package:flame/game.dart';
 import 'package:flame/src/cache/value_cache.dart';
+import 'package:flame/src/camera/viewport.dart';
 import 'package:flame/src/components/core/component_tree_root.dart';
-import 'package:flame/src/components/mixins/coordinate_transform.dart';
 import 'package:flame/src/effects/provider_interfaces.dart';
-import 'package:flame/src/game/flame_game.dart';
-import 'package:flame/src/game/game.dart';
-import 'package:flame/src/gestures/events.dart';
 import 'package:flutter/painting.dart';
 import 'package:meta/meta.dart';
+import 'package:ordered_set/ordered_set.dart';
+import 'package:ordered_set/read_only_ordered_set.dart';
 
 /// [Component]s are the basic building blocks for a [FlameGame].
 ///
@@ -64,15 +65,14 @@ import 'package:meta/meta.dart';
 /// [update]d, and then all the components will be [render]ed.
 ///
 /// You may also need to override [containsLocalPoint] if the component needs to
-/// respond to tap events or similar; the [componentsAtPoint] may also need to
-/// be overridden if you have reimplemented [renderTree].
+/// respond to tap events or similar; the [componentsAtLocation] may also need
+/// to be overridden if you have reimplemented [renderTree].
 class Component {
   Component({
     Iterable<Component>? children,
     int? priority,
-    ComponentKey? key,
-  })  : _priority = priority ?? 0,
-        _key = key {
+    this.key,
+  }) : _priority = priority ?? 0 {
     if (children != null) {
       addAll(children);
     }
@@ -262,40 +262,82 @@ class Component {
   /// This can be null if the component hasn't been added to the component tree
   /// yet, or if it is the root of component tree.
   ///
-  /// Setting this property to null is equivalent to [removeFromParent].
+  /// Setting this property to `null` is equivalent to [removeFromParent].
+  /// Setting it to a new parent component is equivalent to calling
+  /// [addToParent] and will properly remove this component from its current
+  /// parent, if any.
+  ///
+  /// Note that the [parent] setter, like [add] and similar methods,
+  /// merely enqueues the move from one parent to another. For example:
+  ///
+  /// ```dart
+  /// coin.parent = inventory;
+  /// // The inventory.children set does not include coin yet.
+  /// await game.lifecycleEventsProcessed;
+  /// // The inventory.children set now includes coin.
+  /// ```
   Component? get parent => _parent;
   Component? _parent;
   set parent(Component? newParent) {
-    if (newParent == _parent) {
-      return;
-    } else if (newParent == null) {
+    if (newParent == null) {
       removeFromParent();
-    } else if (_parent == null) {
-      addToParent(newParent);
     } else {
-      final root = findGame()! as ComponentTreeRoot;
-      root.enqueueMove(this, newParent);
+      addToParent(newParent);
+    }
+  }
+
+  /// This field should be used internally for functionality when you don't need
+  /// to create a component set for the children if one doesn't already exist.
+  ///
+  /// This makes it possible to have lighter components that don't have any
+  /// children.
+  OrderedSet<Component>? _children;
+
+  /// This field should be used internally for functionality when you need to
+  /// make sure that the component set is created if it doesn't already exist.
+  OrderedSet<Component> get _internalChildren =>
+      _children ??= createComponentSet();
+
+  void rebalanceChildren() {
+    if (_children != null) {
+      _children!.rebalanceAll();
     }
   }
 
   /// The children components of this component.
   ///
-  /// This getter will automatically create the [ComponentSet] container within
+  /// This getter will automatically create the [OrderedSet] container within
   /// the current object if it didn't exist before. Check the [hasChildren]
   /// property in order to avoid instantiating the children container.
-  ComponentSet get children => _children ??= createComponentSet();
+  ReadOnlyOrderedSet<Component> get children =>
+      _children ??= createComponentSet();
+
+  /// Whether this component has any children.
+  /// Avoids the creation of the children container if not necessary.
   bool get hasChildren => _children?.isNotEmpty ?? false;
-  ComponentSet? _children;
 
   /// `Component.childrenFactory` is the default method for creating children
   /// containers within all components. Replace this method if you want to have
-  /// customized (non-default) [ComponentSet] instances in your project.
-  static ComponentSetFactory childrenFactory = ComponentSet.new;
+  /// customized (non-default) [OrderedSet] instances in your project.
+  static OrderedSet<Component> Function() childrenFactory = () {
+    return OrderedSet.mapping(
+      _componentPriorityMapper,
+      strictMode: strictQueryMode,
+    );
+  };
+
+  /// Whether OrderedSet's strict mode mode should be enabled for all children
+  /// sets.
+  static bool strictQueryMode = false;
+
+  static num _componentPriorityMapper(Component component) {
+    return component.priority;
+  }
 
   /// This method creates the children container for the current component.
-  /// Override this method if you need to have a custom [ComponentSet] within
+  /// Override this method if you need to have a custom [OrderedSet] within
   /// a particular class.
-  ComponentSet createComponentSet() => childrenFactory();
+  OrderedSet<Component> createComponentSet() => childrenFactory();
 
   /// Returns the closest parent further up the hierarchy that satisfies type=T,
   /// or null if no such parent can be found.
@@ -377,16 +419,35 @@ class Component {
     bool Function(T) handler, {
     bool includeSelf = false,
   }) {
-    return descendants(reversed: true, includeSelf: includeSelf)
-        .whereType<T>()
-        .every(handler);
+    return descendants(
+      reversed: true,
+      includeSelf: includeSelf,
+    ).whereType<T>().every(handler);
   }
 
   @internal
   static Game? staticGameInstance;
-  Game? findGame() {
-    return staticGameInstance ??
-        ((this is Game) ? (this as Game) : _parent?.findGame());
+
+  /// Fetches the nearest [FlameGame] ancestor to the component.
+  FlameGame? findGame() {
+    assert(
+      staticGameInstance is FlameGame || staticGameInstance == null,
+      'A component needs to have a FlameGame as the root.',
+    );
+    final gameInstance = staticGameInstance is FlameGame
+        ? staticGameInstance! as FlameGame
+        : null;
+    return gameInstance ??
+        ((this is FlameGame) ? (this as FlameGame) : _parent?.findGame());
+  }
+
+  /// Fetches the root [FlameGame] ancestor to the component.
+  FlameGame? findRootGame() {
+    var game = findGame();
+    while (game?.parent != null) {
+      game = game!.parent!.findGame();
+    }
+    return game;
   }
 
   /// Whether the children list contains the given component.
@@ -412,7 +473,7 @@ class Component {
   ///   - it is invoked when the size of the game canvas is already known.
   ///
   /// If your loading logic requires knowing the size of the game canvas, then
-  /// add [HasGameRef] mixin and then query `game.size` or
+  /// add [HasGameReference] mixin and then query `game.size` or
   /// `game.canvasSize`.
   ///
   /// The default implementation returns `null`, indicating that there is no
@@ -468,7 +529,9 @@ class Component {
   /// game tree
   void onMount() {}
 
-  /// Called right before the component is removed from the game.
+  /// Called right before the component is removed from its parent
+  /// and also before it changes parents (and is thus temporarily removed
+  /// from the component tree).
   ///
   /// This method will only run for a component that was previously mounted into
   /// a component tree. If a component was never mounted (for example, when it
@@ -501,7 +564,12 @@ class Component {
   /// priority of the direct siblings, not the children or the ancestors.
   void updateTree(double dt) {
     update(dt);
-    _children?.forEach((c) => c.updateTree(dt));
+    final children = _children;
+    if (children != null) {
+      for (final child in children) {
+        child.updateTree(dt);
+      }
+    }
   }
 
   /// This method will be invoked from lifecycle if [child] has been added
@@ -510,13 +578,59 @@ class Component {
 
   void render(Canvas canvas) {}
 
+  /// Renders a single [child] component onto [canvas].
+  ///
+  /// Override this method (instead of [renderTree]) when you need to intercept
+  /// per-child rendering — for example, to accumulate draw calls for batching.
+  /// The default implementation propagates the parent's render contexts into
+  /// the child before delegating to the child's [Component.renderTree], and
+  /// cleans them up afterwards.
+  @protected
+  void renderChild(Canvas canvas, Component child) {
+    int? originalLength;
+    final hasContext = _renderContexts.isNotEmpty;
+    if (hasContext) {
+      originalLength = child._renderContexts.length;
+      child._renderContexts.addAll(_renderContexts);
+    }
+    child.renderTree(canvas);
+    if (hasContext) {
+      child._renderContexts.removeRange(
+        originalLength!,
+        child._renderContexts.length,
+      );
+    }
+  }
+
+  /// Called once after all children have been rendered in [renderTree].
+  ///
+  /// Override to flush any state accumulated across [renderChild] calls
+  /// (e.g. a pending sprite batch).
+  @protected
+  void afterChildrenRendered(Canvas canvas) {}
+
   void renderTree(Canvas canvas) {
+    final context = renderContext;
+    if (context != null) {
+      _renderContexts.add(context);
+    }
+
     render(canvas);
-    _children?.forEach((c) => c.renderTree(canvas));
+    final children = _children;
+    if (children != null) {
+      for (final child in children) {
+        renderChild(canvas, child);
+      }
+      afterChildrenRendered(canvas);
+    }
 
     // Any debug rendering should be rendered on top of everything
     if (debugMode) {
       renderDebugMode(canvas);
+    }
+
+    if (context != null) {
+      _renderContexts.removeLast();
     }
   }
 
@@ -533,6 +647,13 @@ class Component {
   /// The cost of this flexibility is that the component won't be added right
   /// away. Instead, it will be placed into a queue, and then added later, after
   /// it has finished loading, but no sooner than on the next game tick.
+  /// You can await [FlameGame.lifecycleEventsProcessed] like so:
+  ///
+  /// ```dart
+  /// world.add(coin);
+  /// await game.lifecycleEventsProcessed;
+  /// // The coin is now guaranteed to be added.
+  /// ```
   ///
   /// When multiple children are scheduled to be added to the same parent, we
   /// start loading all of them as soon as possible. Nevertheless, the children
@@ -561,30 +682,38 @@ class Component {
   FutureOr<void> addToParent(Component parent) => parent._addChild(this);
 
   /// A convenience method to [add] multiple children at once.
-  Future<void> addAll(Iterable<Component> components) {
-    final futures = <Future<void>>[];
+  Future<void> addAll(Iterable<Component> components) async {
+    List<Future<void>>? futures;
     for (final component in components) {
       final future = add(component);
       if (future is Future) {
-        futures.add(future);
+        (futures ??= []).add(future);
       }
     }
-    return Future.wait(futures);
+    if (futures != null) {
+      await Future.wait(futures);
+    }
   }
 
   FutureOr<void> _addChild(Component child) {
-    assert(
-      child._parent == null,
-      '$child cannot be added to $this because it already has a parent: '
-      '${child._parent}',
-    );
-    child._parent = this;
-    final game = findGame();
-    if (isMounted && !child.isMounted) {
-      (game! as FlameGame).enqueueAdd(child, this);
+    final game = findGame() ?? child.findGame();
+    if ((!isMounted && !child.isMounted) || game == null) {
+      child._parent?._internalChildren.remove(child);
+      child._parent = this;
+      _internalChildren.add(child);
+    } else if (child._parent != null) {
+      if (child.isRemoving) {
+        game.dequeueRemove(child);
+        _clearRemovingBit();
+      }
+      game.enqueueMove(child, this);
+    } else if (isMounted && !child.isMounted) {
+      child._parent = this;
+      game.enqueueAdd(child, this);
     } else {
+      child._parent = this;
       // This will be reconciled during the mounting stage
-      children.add(child);
+      _internalChildren.add(child);
     }
     if (!child.isLoaded && !child.isLoading && (game?.hasLayout ?? false)) {
       return child._startLoading();
@@ -603,17 +732,17 @@ class Component {
   void remove(Component component) => _removeChild(component);
 
   /// Remove the component from its parent in the next tick.
-  void removeFromParent() => _parent?._removeChild(this);
+  void removeFromParent() => _parent?.remove(this);
 
   /// Removes all the children in the list and calls [onRemove] for all of them
   /// and their children.
   void removeAll(Iterable<Component> components) {
-    components.forEach(remove);
+    components.toList(growable: false).forEach(_removeChild);
   }
 
   /// Removes all the children for which the [test] function returns true.
   void removeWhere(bool Function(Component component) test) {
-    removeAll([...children.where(test)]);
+    children.where(test).toList(growable: false).forEach(_removeChild);
   }
 
   void _removeChild(Component child) {
@@ -627,28 +756,27 @@ class Component {
       "$this, component's parent = ${child._parent}",
     );
     if (isMounted) {
-      final root = findGame()! as ComponentTreeRoot;
+      final root = findGame()!;
       if (child.isMounted || child.isMounting) {
         if (!child.isRemoving) {
           root.enqueueRemove(child, this);
           child._setRemovingBit();
         }
-      } else {
+      } else if (!child.isRemoved) {
         root.dequeueAdd(child, this);
+        child._parent = null;
+      } else if (isRemoving) {
+        // This parent is being removed from the tree, and the child was
+        // already marked as removed during ancestor removal propagation.
+        // The child is now being explicitly removed by user code (e.g.
+        // via removeAll(children) in onRemove), so detach it.
+        _internalChildren.remove(child);
         child._parent = null;
       }
     } else {
       _children?.remove(child);
       child._parent = null;
     }
-  }
-
-  /// Changes the current parent for another parent and prepares the tree under
-  /// the new root.
-  @Deprecated('Will be removed in 1.9.0. Use the parent setter instead.')
-  // ignore: use_setters_to_change_properties
-  void changeParent(Component newParent) {
-    parent = newParent;
   }
 
   //#endregion
@@ -696,23 +824,65 @@ class Component {
   Iterable<Component> componentsAtPoint(
     Vector2 point, [
     List<Vector2>? nestedPoints,
-  ]) sync* {
-    nestedPoints?.add(point);
+  ]) {
+    return componentsAtLocation<Vector2>(
+      point,
+      nestedPoints,
+      (transform, point) => transform.parentToLocal(point),
+      (component, point) => component.containsLocalPoint(point),
+    );
+  }
+
+  /// This is a generic implementation of [componentsAtPoint]; refer to those
+  /// docs for context.
+  ///
+  /// This will find components intersecting a given location context [T]. The
+  /// context can be a single point or a more complicated structure. How to
+  /// interpret the structure T is determined by the provided lambdas,
+  /// [transformContext] and [checkContains].
+  ///
+  /// A simple choice of T would be a simple point (i.e. Vector2). In that case
+  /// transformContext needs to be able to transform a Vector2 on the parent
+  /// coordinate space into the coordinate space of a provided
+  /// [CoordinateTransform]; and [checkContains] must be able to determine if
+  /// a given [Component] "contains" the Vector2 (the definition of "contains"
+  /// will vary and shall be determined by the nature of the chosen location
+  /// context [T]).
+  Iterable<Component> componentsAtLocation<T>(
+    T locationContext,
+    List<T>? nestedContexts,
+    T? Function(CoordinateTransform, T) transformContext,
+    bool Function(Component, T) checkContains,
+  ) sync* {
+    nestedContexts?.add(locationContext);
     if (_children != null) {
       for (final child in _children!.reversed()) {
-        Vector2? childPoint = point;
+        if (child is IgnoreEvents && child.ignoreEvents) {
+          continue;
+        }
+        T? childPoint = locationContext;
         if (child is CoordinateTransform) {
-          childPoint = (child as CoordinateTransform).parentToLocal(point);
+          childPoint = transformContext(
+            child as CoordinateTransform,
+            locationContext,
+          );
         }
         if (childPoint != null) {
-          yield* child.componentsAtPoint(childPoint, nestedPoints);
+          yield* child.componentsAtLocation(
+            childPoint,
+            nestedContexts,
+            transformContext,
+            checkContains,
+          );
         }
       }
     }
-    if (containsLocalPoint(point)) {
+    final shouldIgnoreEvents =
+        this is IgnoreEvents && (this as IgnoreEvents).ignoreEvents;
+    if (checkContains(this, locationContext) && !shouldIgnoreEvents) {
       yield this;
     }
-    nestedPoints?.removeLast();
+    nestedContexts?.removeLast();
   }
 
   //#endregion
@@ -727,8 +897,8 @@ class Component {
   /// The smaller the priority, the sooner your component will be
   /// updated/rendered.
   /// It can be any integer (negative, zero, or positive).
-  /// If two components share the same priority, they will probably be drawn in
-  /// the order they were added.
+  /// If two components share the same priority, they will be updated and
+  /// rendered in the order they were added.
   ///
   /// Note that setting the priority is relatively expensive if the component is
   /// already added to a component tree since all siblings have to be re-added
@@ -738,9 +908,10 @@ class Component {
   set priority(int newPriority) {
     if (_priority != newPriority) {
       _priority = newPriority;
+      final parent = _parent;
       final game = findGame();
-      if (game != null && _parent != null) {
-        (game as FlameGame).enqueueRebalance(_parent!);
+      if (game != null && parent != null) {
+        game.enqueuePriorityChange(parent, this);
       }
     }
   }
@@ -759,6 +930,12 @@ class Component {
     } else {
       if (parent.isMounted && !isLoading) {
         _startLoading();
+      } else if (parent.isRemoved) {
+        // This case happens when the child is added to a parent that is being
+        // removed in the same tick.
+        _parent = parent;
+        parent._internalChildren.add(this);
+        return LifecycleEventStatus.done;
       }
       return LifecycleEventStatus.block;
     }
@@ -769,7 +946,7 @@ class Component {
     if (_parent == null) {
       parent._children?.remove(this);
     } else {
-      _remove();
+      _remove(parent);
       assert(_parent == null);
     }
     return LifecycleEventStatus.done;
@@ -777,8 +954,9 @@ class Component {
 
   @internal
   LifecycleEventStatus handleLifecycleEventMove(Component newParent) {
-    if (_parent != null) {
-      _remove();
+    final parent = _parent;
+    if (parent != null) {
+      _remove(parent);
     }
     if (newParent.isMounted) {
       _parent = newParent;
@@ -792,11 +970,36 @@ class Component {
   @mustCallSuper
   @internal
   void handleResize(Vector2 size) {
-    _children?.forEach((child) {
-      if (child.isLoading || child.isLoaded) {
-        child.onGameResize(size);
+    final children = _children;
+    if (children != null) {
+      for (final child in children) {
+        if (child.isLoading || child.isLoaded) {
+          child.onGameResize(size);
+        }
       }
-    });
+    }
+  }
+
+  /// Called when Flutter's hot reload is triggered.
+  ///
+  /// Override this method to reload assets, recalculate cached values,
+  /// or perform other actions in response to hot reload.
+  ///
+  /// This is only called in debug mode.
+  @mustCallSuper
+  void onHotReload() => handleHotReload();
+
+  @mustCallSuper
+  @internal
+  void handleHotReload() {
+    final children = _children;
+    if (children != null) {
+      for (final child in children) {
+        if (child.isLoading || child.isLoaded) {
+          child.onHotReload();
+        }
+      }
+    }
   }
 
   FutureOr<void> _startLoading() {
@@ -826,8 +1029,12 @@ class Component {
     assert(isLoaded && !isLoading);
     _setMountingBit();
     onGameResize(_parent!.findGame()!.canvasSize);
-    if (_parent is ReadonlySizeProvider) {
-      onParentResize((_parent! as ReadonlySizeProvider).size);
+    if (_parent is ReadOnlySizeProvider) {
+      if (_parent is Viewport) {
+        onParentResize((_parent! as Viewport).virtualSize);
+      } else {
+        onParentResize((_parent! as ReadOnlySizeProvider).size);
+      }
     }
     if (isRemoved) {
       _clearRemovedBit();
@@ -842,21 +1049,22 @@ class Component {
     _setMountedBit();
     _mountCompleter?.complete();
     _mountCompleter = null;
-    _parent!.children.add(this);
+    _parent!._internalChildren.add(this);
     _reAddChildren();
     _parent!.onChildrenChanged(this, ChildrenChangeType.added);
     _clearMountingBit();
 
-    if (_key != null) {
+    if (key != null) {
       final currentGame = findGame();
       if (currentGame is FlameGame) {
-        currentGame.registerKey(_key!, this);
+        currentGame.registerKey(key!, this);
       }
     }
   }
 
   /// Used by [_reAddChildren].
   static final List<Component> _tmpChildren = [];
+  static final Set<Component> _tmpPendingRemoves = {};
 
   /// At the end of mounting, we remove all children components and then re-add
   /// them one-by-one. The reason for this is that before the current component
@@ -870,46 +1078,89 @@ class Component {
       assert(_tmpChildren.isEmpty);
       _tmpChildren.addAll(_children!);
       _children!.clear();
+      assert(_tmpPendingRemoves.isEmpty);
+      findGame()?.cancelQueuedRemoves(_tmpChildren, _tmpPendingRemoves);
       for (final child in _tmpChildren) {
         child._parent = null;
+        if (_tmpPendingRemoves.contains(child)) {
+          continue;
+        }
         _addChild(child);
       }
       _tmpChildren.clear();
+      _tmpPendingRemoves.clear();
     }
   }
 
+  /// Used by the [FlameGame] to set the loaded state of the component, since
+  /// the game isn't going through the whole normal component life cycle.
+  @internal
+  void setLoaded() {
+    _setLoadedBit();
+    _loadCompleter?.complete();
+    _loadCompleter = null;
+  }
+
+  /// Used by the [FlameGame] to set the mounted state of the component, since
+  /// the game isn't going through the whole normal component life cycle.
   @internal
   void setMounted() {
-    _setLoadedBit();
     _setMountedBit();
+    _mountCompleter?.complete();
+    _mountCompleter = null;
     _reAddChildren();
   }
 
-  void _remove() {
-    assert(_parent != null, 'Trying to remove a component with no parent');
+  /// Used by the [FlameGame] to set the removed state of the component, since
+  /// the game isn't going through the whole normal component life cycle.
+  @internal
+  void setRemoved() {
+    _setRemovedBit();
+    _removeCompleter?.complete();
+    _removeCompleter = null;
+  }
 
-    if (_key != null) {
-      final game = findGame();
-      if (game is FlameGame) {
-        game.unregisterKey(_key!);
-      }
-    }
-    _parent!.children.remove(this);
+  void _remove(Component parent) {
+    parent._internalChildren.remove(this);
     propagateToChildren(
       (Component component) {
         component
           ..onRemove()
+          .._unregisterKey()
           .._clearMountedBit()
           .._clearRemovingBit()
           .._setRemovedBit()
           .._removeCompleter?.complete()
           .._removeCompleter = null
-          .._parent!.onChildrenChanged(component, ChildrenChangeType.removed)
-          .._parent = null;
+          .._parent!.onChildrenChanged(component, ChildrenChangeType.removed);
         return true;
       },
       includeSelf: true,
     );
+    _parent = null;
+  }
+
+  void _unregisterKey() {
+    if (key != null) {
+      final game = findGame();
+      if (game is FlameGame) {
+        game.unregisterKey(key!);
+      }
+    }
+  }
+
+  //#endregion
+
+  //#region Context
+
+  final QueueList<ComponentRenderContext> _renderContexts = QueueList();
+
+  /// Override this method if you want your component to provide a custom
+  /// render context to all its children (recursively).
+  ComponentRenderContext? get renderContext => null;
+
+  T? findRenderContext<T extends ComponentRenderContext>() {
+    return _renderContexts.whereType<T>().lastOrNull;
   }
 
   //#endregion
@@ -930,12 +1181,12 @@ class Component {
   /// How many decimal digits to print when displaying coordinates in the
   /// debug mode. Setting this to null will suppress all coordinates from
   /// the output.
-  int? get debugCoordinatesPrecision => 0;
+  int? debugCoordinatesPrecision = 0;
 
   /// A key that can be used to identify this component in the tree.
   ///
   /// It can be used to retrieve this component from anywhere in the tree.
-  final ComponentKey? _key;
+  final ComponentKey? key;
 
   /// The color that the debug output should be rendered with.
   Color debugColor = const Color(0xFFFF00FF);
@@ -948,7 +1199,8 @@ class Component {
     if (!_debugPaintCache.isCacheValid([debugColor])) {
       final paint = Paint()
         ..color = debugColor
-        ..strokeWidth = 0 // hairline-width
+        ..strokeWidth =
+            0 // hairline-width
         ..style = PaintingStyle.stroke;
       _debugPaintCache.updateCache(paint, [debugColor]);
     }
@@ -958,9 +1210,21 @@ class Component {
   /// Returns a [TextPaint] object with the [debugColor] set as color for the
   /// text.
   TextPaint get debugTextPaint {
+    final viewfinder = CameraComponent.currentCamera?.viewfinder;
+    final viewport = CameraComponent.currentCamera?.viewport;
+    final zoom = viewfinder?.zoom ?? 1.0;
+
+    final viewportScale = math.max(
+      viewport?.transform.scale.x ?? 1,
+      viewport?.transform.scale.y ?? 1,
+    );
+
     if (!_debugTextPaintCache.isCacheValid([debugColor])) {
       final textPaint = TextPaint(
-        style: TextStyle(color: debugColor, fontSize: 12),
+        style: TextStyle(
+          color: debugColor,
+          fontSize: 12 / zoom / viewportScale,
+        ),
       );
       _debugTextPaintCache.updateCache(textPaint, [debugColor]);
     }
@@ -970,37 +1234,6 @@ class Component {
   void renderDebugMode(Canvas canvas) {}
 
   //#endregion
-
-  //#region Legacy component placement overrides
-
-  /// What coordinate system this component should respect (i.e. should it
-  /// observe camera, viewport, or use the raw canvas).
-  ///
-  /// Do note that this currently only works if the component is added directly
-  /// to the root `FlameGame`.
-  @Deprecated('''
-  Use the CameraComponent and add your component to the viewport with
-  cameraComponent.viewport.add(yourHudComponent) instead.
-  This will be removed in Flame v2.
-  ''')
-  PositionType positionType = PositionType.game;
-
-  @Deprecated('To be removed in Flame v2')
-  @protected
-  Vector2 eventPosition(PositionInfo info) {
-    switch (positionType) {
-      case PositionType.game:
-        return info.eventPosition.game;
-      case PositionType.viewport:
-        return info.eventPosition.viewport;
-      case PositionType.widget:
-        return info.eventPosition.widget;
-    }
-  }
-
-  //#endregion
 }
-
-typedef ComponentSetFactory = ComponentSet Function();
 
 enum ChildrenChangeType { added, removed }

@@ -10,13 +10,19 @@ import 'package:meta/meta.dart';
 /// YarnProject.
 ///
 /// This repository is populated by the user, using commands [addCommand0],
-/// [addCommand1], [addCommand2], [addCommand3], and [addOrphanedCommand],
-/// depending on the arity of the function that needs to be invoked. All user-
-/// defined commands need to be declared before parsing any Yarn scripts.
+/// [addCommand1], [addCommand2], [addCommand3], [addCommand4], [addCommand5],
+/// and [addOrphanedCommand], depending on the arity of the function
+/// that needs to be invoked. All user-defined commands need to be declared
+/// before parsing any Yarn scripts.
 class CommandStorage {
   CommandStorage() : _commands = {};
 
   final Map<String, _Cmd?> _commands;
+
+  /// Number of commands that have been registered.
+  int get length => _commands.length;
+  bool get isEmpty => _commands.isEmpty;
+  bool get isNotEmpty => _commands.isNotEmpty;
 
   /// Returns `true` if command with the given [name] has been registered.
   bool hasCommand(String name) => _commands.containsKey(name);
@@ -36,8 +42,10 @@ class CommandStorage {
   /// Registers a 2-arguments function [fn] as a custom yarn command [name].
   void addCommand2<T1, T2>(String name, FutureOr<void> Function(T1, T2) fn) {
     _checkName(name);
-    _commands[name] =
-        _Cmd(name, [T1, T2], (List args) => fn(args[0] as T1, args[1] as T2));
+    _commands[name] = _Cmd(name, [
+      T1,
+      T2,
+    ], (List args) => fn(args[0] as T1, args[1] as T2));
   }
 
   /// Registers a 3-arguments function [fn] as a custom yarn command [name].
@@ -50,6 +58,43 @@ class CommandStorage {
       name,
       [T1, T2, T3],
       (List args) => fn(args[0] as T1, args[1] as T2, args[2] as T3),
+    );
+  }
+
+  /// Registers a 4-arguments function [fn] as a custom yarn command [name].
+  void addCommand4<T1, T2, T3, T4>(
+    String name,
+    FutureOr<void> Function(T1, T2, T3, T4) fn,
+  ) {
+    _checkName(name);
+    _commands[name] = _Cmd(
+      name,
+      [T1, T2, T3, T4],
+      (List args) => fn(
+        args[0] as T1,
+        args[1] as T2,
+        args[2] as T3,
+        args[3] as T4,
+      ),
+    );
+  }
+
+  /// Registers a 5-arguments function [fn] as a custom yarn command [name].
+  void addCommand5<T1, T2, T3, T4, T5>(
+    String name,
+    FutureOr<void> Function(T1, T2, T3, T4, T5) fn,
+  ) {
+    _checkName(name);
+    _commands[name] = _Cmd(
+      name,
+      [T1, T2, T3, T4, T5],
+      (List args) => fn(
+        args[0] as T1,
+        args[1] as T2,
+        args[2] as T3,
+        args[3] as T4,
+        args[4] as T5,
+      ),
     );
   }
 
@@ -83,6 +128,16 @@ class CommandStorage {
     );
   }
 
+  /// Clear all commands from storage.
+  void clear() {
+    _commands.clear();
+  }
+
+  /// Remove a command by [name].
+  void remove(String name) {
+    _commands.remove(name);
+  }
+
   static final _rxId = RegExp(r'^[a-zA-Z_]\w*$');
 
   /// The list of built-in commands in Jenny; the user is not allowed to
@@ -110,10 +165,11 @@ class CommandStorage {
 /// dynamically from the Yarn runtime.
 class _Cmd {
   _Cmd(this.name, List<Type> types, this._wrappedFn)
-      : _signature = _unpackTypes(types),
-        _arguments = List<dynamic>.filled(types.length, null) {
-    numTrailingBooleans =
-        _signature.reversed.takeWhile((type) => type == _Type.boolean).length;
+    : _signature = _unpackTypes(types),
+      _arguments = List<dynamic>.filled(types.length, null) {
+    numTrailingBooleans = _signature.reversed
+        .takeWhile((type) => type == _Type.boolean)
+        .length;
   }
 
   final String name;
@@ -152,7 +208,6 @@ class _Cmd {
               'which is not a boolean',
             );
           }
-          break;
         case _Type.integer:
           final value = int.tryParse(strValue);
           if (value == null) {
@@ -162,7 +217,6 @@ class _Cmd {
             );
           }
           _arguments[i] = value;
-          break;
         case _Type.double:
           final value = double.tryParse(strValue);
           if (value == null) {
@@ -172,7 +226,6 @@ class _Cmd {
             );
           }
           _arguments[i] = value;
-          break;
         case _Type.numeric:
           final value = num.tryParse(strValue);
           if (value == null) {
@@ -182,10 +235,8 @@ class _Cmd {
             );
           }
           _arguments[i] = value;
-          break;
         case _Type.string:
           _arguments[i] = strValue;
-          break;
       }
     }
     return _arguments;

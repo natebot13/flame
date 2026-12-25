@@ -1,5 +1,10 @@
 # Overlays
 
+Games often need to display Flutter widgets on top of the game canvas for things like pause menus,
+score displays, or chat interfaces. Because Flame games live inside a Flutter widget tree, you can
+layer any Flutter widget over the game surface. The Overlays API makes this especially convenient
+by letting you toggle named widget overlays on and off from within your game code.
+
 Since a Flame game can be wrapped in a widget, it is quite easy to use it alongside other Flutter
 widgets in your tree. However, if you want to easily show widgets on top of your Flame game, like
 messages, menu screens or something of that nature, you can use the Widgets Overlay API to make
@@ -16,11 +21,21 @@ by providing an `overlayBuilderMap`.
 ```dart
   // Inside your game:
   final pauseOverlayIdentifier = 'PauseMenu';
+  final secondaryOverlayIdentifier = 'SecondaryMenu';
 
-  // Marks 'PauseMenu' to be rendered.
+  // Marks 'SecondaryMenu' to be rendered.
+  overlays.add(secondaryOverlayIdentifier, priority: 1);
+  // Marks 'PauseMenu' to be rendered. Priority = 0 by default
+  // which means the 'PauseMenu' will be displayed under the 'SecondaryMenu'
   overlays.add(pauseOverlayIdentifier);
   // Marks 'PauseMenu' to not be rendered.
   overlays.remove(pauseOverlayIdentifier);
+  // Toggles the 'PauseMenu' overlay.
+  overlays.toggle(pauseOverlayIdentifier);
+  // Check if the 'PauseMenu' is being rendered
+  final hasPauseMenu = overlays.isActive(pauseOverlayIdentifier);
+  // Set active state ov 'SecondaryMenu' based on a condition
+  overlays.setActive(secondaryOverlayIdentifier, active: !hasPauseMenu);
 ```
 
 ```dart
@@ -34,6 +49,9 @@ Widget build(BuildContext context) {
       'PauseMenu': (BuildContext context, MyGame game) {
         return Text('A pause menu');
       },
+      'SecondaryMenu': (BuildContext context, MyGame game) {
+        return Text('A secondary menu');
+      },
     },
   );
 }
@@ -42,5 +60,4 @@ Widget build(BuildContext context) {
 The order of rendering for an overlay is determined by the order of the keys in the
 `overlayBuilderMap`.
 
-An example of this feature can be found
-[here](https://github.com/flame-engine/flame/blob/main/examples/lib/stories/system/overlays_example.dart).
+See an [example of the Overlays feature](https://github.com/flame-engine/flame/blob/main/examples/lib/stories/system/overlays_example.dart).

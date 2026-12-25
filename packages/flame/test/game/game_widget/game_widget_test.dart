@@ -1,3 +1,4 @@
+import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flame/game.dart';
 import 'package:flame_test/flame_test.dart';
@@ -25,7 +26,7 @@ class _GameWithKeyboardEvents extends FlameGame with KeyboardEvents {
 
   @override
   KeyEventResult onKeyEvent(
-    RawKeyEvent event,
+    KeyEvent event,
     Set<LogicalKeyboardKey> keysPressed,
   ) {
     keyEvents.add(event.logicalKey);
@@ -291,7 +292,7 @@ void main() {
                   autofocus: true,
                   child: const SizedBox.shrink(),
                 );
-              }
+              },
             },
           ),
         );
@@ -323,7 +324,7 @@ void main() {
                     focusNode: overlayFocusNode,
                     child: const SizedBox.shrink(),
                   );
-                }
+                },
               },
             ),
           );
@@ -348,38 +349,6 @@ void main() {
           expect(gameFocusNode.hasPrimaryFocus, isTrue);
         },
       );
-
-      testWidgets('autofocus on overlay', (tester) async {
-        final gameFocusNode = FocusNode();
-        final overlayFocusNode = FocusNode();
-
-        final game = FlameGame();
-
-        await tester.pumpWidget(
-          GameWidget(
-            focusNode: gameFocusNode,
-            game: game,
-            autofocus: false,
-            initialActiveOverlays: const ['some-overlay'],
-            overlayBuilderMap: {
-              'some-overlay': (buildContext, game) {
-                return Focus(
-                  focusNode: overlayFocusNode,
-                  autofocus: true,
-                  child: const SizedBox.shrink(),
-                );
-              }
-            },
-          ),
-        );
-
-        await game.toBeLoaded();
-        await tester.pump();
-
-        expect(gameFocusNode.hasPrimaryFocus, isFalse);
-        expect(gameFocusNode.hasFocus, isTrue);
-        expect(overlayFocusNode.hasPrimaryFocus, isTrue);
-      });
     });
   });
 
@@ -422,28 +391,10 @@ void main() {
       },
     );
 
-    testWidgets('handles keys when KeyboardEvents', (tester) async {
-      final game = _GameWithKeyboardEvents();
-
-      await tester.pumpWidget(
-        GameWidget(
-          game: game,
-        ),
-      );
-
-      await game.toBeLoaded();
-      await tester.pump();
-
-      await simulateKeyDownEvent(LogicalKeyboardKey.keyA);
-      await tester.pump();
-
-      expect(game.keyEvents, [LogicalKeyboardKey.keyA]);
-    });
-
     testWidgets('overlay handles keys', (tester) async {
       final overlayKeyEvents = <LogicalKeyboardKey>[];
       final overlayFocusNode = FocusNode(
-        onKey: (_, keyEvent) {
+        onKeyEvent: (_, keyEvent) {
           overlayKeyEvents.add(keyEvent.logicalKey);
           return KeyEventResult.ignored;
         },
@@ -463,7 +414,7 @@ void main() {
                 autofocus: true,
                 child: const SizedBox.shrink(),
               );
-            }
+            },
           },
         ),
       );
@@ -475,8 +426,70 @@ void main() {
       await simulateKeyDownEvent(LogicalKeyboardKey.keyA);
       await tester.pump();
 
-      expect(game.keyEvents, <RawKeyEvent>[]);
+      expect(game.keyEvents, <KeyEvent>[]);
       expect(overlayKeyEvents, [LogicalKeyboardKey.keyA]);
     });
   });
+
+  group('buildContext availability', () {
+    testWidgets(
+      'buildContext is available during onLoad',
+      (tester) async {
+        final game = _GameWithBuildContextCheck();
+        await tester.pumpWidget(GameWidget(game: game));
+        await game.toBeLoaded();
+        await tester.pump();
+
+        expect(
+          game.buildContextDuringOnLoad,
+          isNotNull,
+          reason: 'buildContext should be available during onLoad',
+        );
+      },
+    );
+
+    testWidgets(
+      'buildContext is available for child components during onLoad',
+      (tester) async {
+        final game = _GameWithComponentBuildContextCheck();
+        await tester.pumpWidget(GameWidget(game: game));
+        await game.toBeLoaded();
+        await tester.pump();
+
+        expect(
+          game.component.buildContextDuringOnLoad,
+          isNotNull,
+          reason:
+              'buildContext should be available to components during onLoad',
+        );
+      },
+    );
+  });
+}
+
+class _GameWithBuildContextCheck extends FlameGame {
+  BuildContext? buildContextDuringOnLoad;
+
+  @override
+  Future<void> onLoad() async {
+    buildContextDuringOnLoad = buildContext;
+  }
+}
+
+class _ComponentWithBuildContextCheck extends Component {
+  BuildContext? buildContextDuringOnLoad;
+
+  @override
+  void onLoad() {
+    buildContextDuringOnLoad = findGame()!.buildContext;
+  }
+}
+
+class _GameWithComponentBuildContextCheck extends FlameGame {
+  final component = _ComponentWithBuildContextCheck();
+
+  @override
+  Future<void> onLoad() async {
+    add(component);
+  }
 }

@@ -3,18 +3,18 @@ import 'package:flame/components.dart';
 import 'package:rogue_shooter/components/enemy_component.dart';
 
 class BulletComponent extends SpriteAnimationComponent
-    with HasGameRef, CollisionCallbacks {
+    with HasGameReference, CollisionCallbacks {
   static const speed = 500.0;
   late final Vector2 velocity;
   final Vector2 deltaPosition = Vector2.zero();
 
   BulletComponent({required super.position, super.angle})
-      : super(size: Vector2(10, 20));
+    : super(size: Vector2(10, 20), anchor: Anchor.center);
 
   @override
   Future<void> onLoad() async {
     add(CircleHitbox());
-    animation = await gameRef.loadSpriteAnimation(
+    animation = await game.loadSpriteAnimation(
       'rogue_shooter/bullet.png',
       SpriteAnimationData.sequenced(
         stepTime: 0.2,
@@ -47,9 +47,7 @@ class BulletComponent extends SpriteAnimationComponent
       ..scale(dt);
     position += deltaPosition;
 
-    if (position.y < 0 ||
-        position.x > gameRef.size.x ||
-        position.x + size.x < 0) {
+    if (position.y < 0 || position.x > game.size.x || position.x + size.x < 0) {
       removeFromParent();
     }
   }

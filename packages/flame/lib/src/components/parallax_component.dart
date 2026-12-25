@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flame/camera.dart';
 import 'package:flame/components.dart';
+import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
 import 'package:flame/src/cache/images.dart';
+import 'package:flame/src/effects/provider_interfaces.dart';
 import 'package:flame/src/parallax.dart';
 import 'package:flutter/painting.dart';
 import 'package:meta/meta.dart';
@@ -24,7 +27,8 @@ extension ParallaxComponentExtension on FlameGame {
     int? priority,
     FilterQuality? filterQuality,
     ComponentKey? key,
-  }) async {
+    String? package,
+  }) {
     return ParallaxComponent.load(
       dataList,
       baseVelocity: baseVelocity,
@@ -41,17 +45,19 @@ extension ParallaxComponentExtension on FlameGame {
       priority: priority,
       filterQuality: filterQuality,
       key: key,
+      package: package,
     );
   }
 }
 
 /// A full parallax, several layers of images drawn out on the screen and each
 /// layer moves with different velocities to give an effect of depth.
+///
+/// Most of the time you want to add the [ParallaxComponent] as a child to the
+/// viewport: `game.camera.viewport.add(parallaxComponent);`, since you want it
+/// to be static to the rest of the game.
 class ParallaxComponent<T extends FlameGame> extends PositionComponent
-    with HasGameRef<T> {
-  @override
-  PositionType positionType = PositionType.viewport;
-
+    with HasGameReference<T> {
   bool isFullscreen = true;
   Parallax? _parallax;
 
@@ -72,11 +78,11 @@ class ParallaxComponent<T extends FlameGame> extends PositionComponent
     super.children,
     super.priority,
     super.key,
-  })  : _parallax = parallax,
-        isFullscreen = size == null && !(parallax?.isSized ?? false),
-        super(
-          size: size ?? ((parallax?.isSized ?? false) ? parallax?.size : null),
-        );
+  }) : _parallax = parallax,
+       isFullscreen = size == null && !(parallax?.isSized ?? false),
+       super(
+         size: size ?? ((parallax?.isSized ?? false) ? parallax?.size : null),
+       );
 
   @mustCallSuper
   @override
@@ -85,9 +91,14 @@ class ParallaxComponent<T extends FlameGame> extends PositionComponent
     if (!isFullscreen) {
       return;
     }
-    // TODO(Lukas): Use CameraComponent here instead.
-    // ignore: deprecated_member_use_from_same_package
-    final newSize = gameRef.camera.viewport.effectiveSize;
+    final Vector2 newSize;
+    if (parent is Viewport) {
+      newSize = (parent! as Viewport).virtualSize;
+    } else if (parent is ReadOnlySizeProvider) {
+      newSize = (parent! as ReadOnlySizeProvider).size;
+    } else {
+      newSize = game.size;
+    }
     this.size.setFrom(newSize);
     parallax?.resize(newSize);
   }
@@ -148,6 +159,7 @@ class ParallaxComponent<T extends FlameGame> extends PositionComponent
     int? priority,
     FilterQuality? filterQuality,
     ComponentKey? key,
+    String? package,
   }) async {
     return ParallaxComponent(
       parallax: await Parallax.load(
@@ -160,6 +172,7 @@ class ParallaxComponent<T extends FlameGame> extends PositionComponent
         fill: fill,
         images: images,
         filterQuality: filterQuality,
+        package: package,
       ),
       position: position,
       size: size,

@@ -1,4 +1,5 @@
 name: flame_studio
+resolution: workspace
 description: An IDE-like environment for developing and debugging Flame games.
 version: 0.0.0
 publish_to: none
@@ -9,19 +10,19 @@ funding:
   - https://patreon.com/bluefireoss
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
-  flutter: ">=3.10.0"
+  sdk: ">=3.11.0 <4.0.0"
+  flutter: ">=3.41.0"
 
 dependencies:
   collection: ^1.17.1
-  flame: ^1.8.1
+  flame: ^1.38.0
   flutter:
     sdk: flutter
-  flutter_riverpod: ^2.3.6
-  meta: ^1.9.1
+  flutter_riverpod: ^3.0.3
+  meta: ^1.12.0
 
 dev_dependencies:
-  flame_lint: ^1.0.0
+  flame_lint: ^1.4.3
   flutter_test:
     sdk: flutter
   test: any

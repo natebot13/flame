@@ -13,10 +13,15 @@ import 'package:meta/meta.dart';
 /// a game engine. This class describes how {ref}`line <DialogueLine>`s and
 /// {ref}`option <DialogueOption>`s are presented to the user.
 ///
-/// The class is abstract, which means you must create a concrete
-/// implementation in order to use Jenny's dialogue system. The concrete
-/// `DialogueView` objects will then be passed to a [DialogueRunner], which
-/// will orchestrate the dialogue's progression.
+/// There are two ways to use this class:
+///
+/// - Extending DialogueView
+/// - Adding DialogueView as a mixin
+///
+/// In both cases you will need to create concrete implementations of the
+/// abstract event handler methods in order to use Jenny's dialogue system.
+/// The concrete `DialogueView` objects will then be passed to a
+/// [DialogueRunner], which will orchestrate the dialogue's progression.
 ///
 /// The class defines a number of "event handler" methods, which can be
 /// overridden in subclasses in order to respond to the corresponding event.
@@ -27,7 +32,7 @@ import 'package:meta/meta.dart';
 /// be implemented either synchronously or asynchronously. In the latter case
 /// the dialogue runner will wait for the future to resolve before proceeding
 /// (futures from several dialogue views will be awaited simultaneously).
-abstract class DialogueView {
+abstract mixin class DialogueView {
   DialogueRunner? _dialogueRunner;
 
   /// The owner of this `DialogueView`. This property will be `null` when the
@@ -177,13 +182,16 @@ abstract class DialogueView {
   /// Called when the dialogue encounters a [[user-defined command]].
   ///
   /// This method is invoked immediately after the command itself is executed,
-  /// but before the result of the execution was awaited. Thus, if the command's
-  /// effect is asynchronous, then it will be send to dialogue views and
-  /// executed *at the same time*.
+  /// but before the result of the execution was awaited.
+  /// (See [onCommandFinish]) Thus, if the command's effect is asynchronous,
+  /// then it will be send to dialogue views and executed *at the same time*.
   ///
   /// In cases when the command's effect occurs within the game, implementing
   /// this method may not be necessary. However, if you want to have a command
   /// that affects the dialogue views themselves, then this method provides
   /// a way of achieving that.
   FutureOr<void> onCommand(UserDefinedCommand command) {}
+
+  /// Called after the result of the [command] has been awaited.
+  FutureOr<void> onCommandFinish(UserDefinedCommand command) {}
 }

@@ -16,15 +16,16 @@ class KeyboardListenerComponent extends Component with KeyboardHandler {
   KeyboardListenerComponent({
     Map<LogicalKeyboardKey, KeyHandlerCallback> keyUp = const {},
     Map<LogicalKeyboardKey, KeyHandlerCallback> keyDown = const {},
-  })  : _keyUp = keyUp,
-        _keyDown = keyDown;
+    super.key,
+  }) : _keyUp = keyUp,
+       _keyDown = keyDown;
 
   final Map<LogicalKeyboardKey, KeyHandlerCallback> _keyUp;
   final Map<LogicalKeyboardKey, KeyHandlerCallback> _keyDown;
 
   @override
-  bool onKeyEvent(RawKeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
-    final isUp = event is RawKeyUpEvent;
+  bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
+    final isUp = event is KeyUpEvent;
 
     final handlers = isUp ? _keyUp : _keyDown;
     final handler = handlers[event.logicalKey];

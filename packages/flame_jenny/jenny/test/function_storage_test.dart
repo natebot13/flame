@@ -205,9 +205,10 @@ void main() {
           ),
         );
         expect(
-          () => YarnProject()
-              .functions
-              .addFunction1('test', (int x) => x > 0 ? x : null),
+          () => YarnProject().functions.addFunction1(
+            'test',
+            (int x) => x > 0 ? x : null,
+          ),
           hasTypeError(
             'TypeError: Unsupported return type <int?>, expected one of: '
             'bool, int, double, num, or String',
@@ -233,8 +234,10 @@ void main() {
 
       test('misplaced YarnProject argument', () {
         expect(
-          () => FunctionStorage()
-              .addFunction2('test', (int x, YarnProject yarn) => 0),
+          () => FunctionStorage().addFunction2(
+            'test',
+            (int x, YarnProject yarn) => 0,
+          ),
           hasTypeError(
             'TypeError: Argument of type YarnProject must be the first in a '
             'function',
@@ -307,6 +310,30 @@ void main() {
             '>          ^\n',
           ),
         );
+      });
+
+      test('clear all functions', () {
+        final functions = FunctionStorage();
+        functions.addFunction0('t0', () => 0);
+        functions.addFunction1('add2', (int n) => n + 2);
+        expect(functions.isEmpty, false);
+
+        functions.clear();
+
+        expect(functions.isEmpty, true);
+      });
+
+      test('remove a function', () {
+        final functions = FunctionStorage();
+        functions.addFunction0('t0', () => 0);
+        functions.addFunction1('add2', (int n) => n + 2);
+        expect(functions.hasFunction('t0'), true);
+        expect(functions.hasFunction('add2'), true);
+
+        functions.remove('t0');
+
+        expect(functions.hasFunction('t0'), false);
+        expect(functions.hasFunction('add2'), true);
       });
     });
   });

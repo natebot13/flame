@@ -24,9 +24,6 @@ class EmberQuestGame extends FlameGame
   double cloudSpeed = 0.0;
   double objectSpeed = 0.0;
 
-  final world = World();
-  late final CameraComponent cameraComponent;
-
   @override
   Future<void> onLoad() async {
     //debugMode = true; // Uncomment to see the bounding boxes
@@ -39,9 +36,7 @@ class EmberQuestGame extends FlameGame
       'star.png',
       'water_enemy.png',
     ]);
-    cameraComponent = CameraComponent(world: world);
-    cameraComponent.viewfinder.anchor = Anchor.topLeft;
-    addAll([cameraComponent, world]);
+    camera.viewfinder.anchor = Anchor.topLeft;
 
     initializeGame(loadHud: true);
   }
@@ -61,40 +56,26 @@ class EmberQuestGame extends FlameGame
 
   void loadGameSegments(int segmentIndex, double xPositionOffset) {
     for (final block in segments[segmentIndex]) {
-      switch (block.blockType) {
-        case GroundBlock:
-          world.add(
-            GroundBlock(
-              gridPosition: block.gridPosition,
-              xOffset: xPositionOffset,
-            ),
-          );
-          break;
-        case PlatformBlock:
-          world.add(
-            PlatformBlock(
-              gridPosition: block.gridPosition,
-              xOffset: xPositionOffset,
-            ),
-          );
-          break;
-        case Star:
-          world.add(
-            Star(
-              gridPosition: block.gridPosition,
-              xOffset: xPositionOffset,
-            ),
-          );
-          break;
-        case WaterEnemy:
-          world.add(
-            WaterEnemy(
-              gridPosition: block.gridPosition,
-              xOffset: xPositionOffset,
-            ),
-          );
-          break;
-      }
+      final component = switch (block.blockType) {
+        const (GroundBlock) => GroundBlock(
+          gridPosition: block.gridPosition,
+          xOffset: xPositionOffset,
+        ),
+        const (PlatformBlock) => PlatformBlock(
+          gridPosition: block.gridPosition,
+          xOffset: xPositionOffset,
+        ),
+        const (Star) => Star(
+          gridPosition: block.gridPosition,
+          xOffset: xPositionOffset,
+        ),
+        const (WaterEnemy) => WaterEnemy(
+          gridPosition: block.gridPosition,
+          xOffset: xPositionOffset,
+        ),
+        _ => throw UnimplementedError(),
+      };
+      world.add(component);
     }
   }
 
@@ -112,7 +93,7 @@ class EmberQuestGame extends FlameGame
     );
     world.add(_ember);
     if (loadHud) {
-      cameraComponent.viewport.add(Hud());
+      camera.viewport.add(Hud());
     }
   }
 

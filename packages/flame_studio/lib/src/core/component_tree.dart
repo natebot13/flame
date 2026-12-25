@@ -2,13 +2,13 @@ import 'package:flame/components.dart';
 import 'package:flame/game.dart';
 import 'package:flame_studio/src/core/game_controller.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 
 final componentTreeProvider =
     StateNotifierProvider<ComponentTreeObserver, ComponentTreeState>((ref) {
-  final gameState = ref.watch(gameControllerProvider);
-  return ComponentTreeObserver(gameState.game as FlameGame?);
-});
+      final gameState = ref.watch(gameControllerProvider);
+      return ComponentTreeObserver(gameState.game as FlameGame?);
+    });
 
 @immutable
 class ComponentTreeNode {
@@ -41,9 +41,9 @@ class ComponentTreeNode {
 @immutable
 class ComponentTreeState {
   ComponentTreeState(Component? rootComponent)
-      : root = rootComponent == null
-            ? null
-            : ComponentTreeNode.fromComponent(rootComponent);
+    : root = rootComponent == null
+          ? null
+          : ComponentTreeNode.fromComponent(rootComponent);
 
   final ComponentTreeNode? root;
 
@@ -57,13 +57,13 @@ class ComponentTreeState {
 
 class ComponentTreeObserver extends StateNotifier<ComponentTreeState> {
   ComponentTreeObserver(Component? rootComponent)
-      : super(ComponentTreeState(rootComponent)) {
+    : super(ComponentTreeState(rootComponent)) {
     if (rootComponent != null) {
       _refresh();
     }
   }
 
-  static Duration refreshFrequency = const Duration(milliseconds: 300);
+  static const Duration refreshFrequency = Duration(milliseconds: 300);
 
   void _refresh() {
     if (!mounted) {

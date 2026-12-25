@@ -46,15 +46,18 @@ class DialogueLine extends DialogueEntry {
     required LineContent content,
     Character? character,
     List<String>? tags,
-  })  : _content = content,
-        _character = character,
-        _tags = tags,
-        _value = content.isConst ? content.text : null;
+  }) : _content = content,
+       _character = character,
+       _tags = tags,
+       _value = content.isConst ? content.text : null;
 
   final Character? _character;
   final List<String>? _tags;
   final LineContent _content;
   String? _value;
+
+  /// The content of this Line.
+  LineContent? get content => _content;
 
   /// The character who is speaking the line. This can be null if the line does
   /// not contain a speaker.

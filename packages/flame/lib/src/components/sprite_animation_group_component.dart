@@ -1,17 +1,20 @@
 import 'dart:ui';
 
 import 'package:flame/components.dart';
-import 'package:flame/src/effects/provider_interfaces.dart';
 import 'package:flame/src/sprite_animation_ticker.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
 
 export '../sprite_animation.dart';
 
-class SpriteAnimationGroupComponent<T> extends PositionComponent
-    with HasPaint
-    implements SizeProvider {
+class SpriteAnimationGroupComponent<T> extends PositionComponent with HasPaint {
   /// Key with the current playing animation
   T? _current;
+
+  ValueNotifier<T?>? _currentAnimationNotifier;
+
+  /// A [ValueNotifier] that notifies when the current animation changes.
+  ValueNotifier<T?> get currentAnimationNotifier =>
+      _currentAnimationNotifier ??= ValueNotifier<T?>(_current);
 
   /// Map with the mapping each state to the flag removeOnFinish
   final Map<T, bool> removeOnFinish;
@@ -29,6 +32,10 @@ class SpriteAnimationGroupComponent<T> extends PositionComponent
   /// size of current animation sprite.
   bool _autoResize;
 
+  /// Whether the current animation's ticker should reset to the beginning
+  /// when it becomes current.
+  bool autoResetTicker;
+
   /// Creates a component with an empty animation which can be set later
   SpriteAnimationGroupComponent({
     Map<T, SpriteAnimation>? animations,
@@ -36,6 +43,7 @@ class SpriteAnimationGroupComponent<T> extends PositionComponent
     bool? autoResize,
     this.playing = true,
     this.removeOnFinish = const {},
+    this.autoResetTicker = true,
     Paint? paint,
     super.position,
     super.size,
@@ -46,20 +54,20 @@ class SpriteAnimationGroupComponent<T> extends PositionComponent
     super.children,
     super.priority,
     super.key,
-  })  : assert(
-          (size == null) == (autoResize ?? size == null),
-          '''If size is set, autoResize should be false or size should be null when autoResize is true.''',
-        ),
-        _current = current,
-        _animations = animations,
-        _autoResize = autoResize ?? size == null,
-        _animationTickers = animations != null
-            ? Map.fromEntries(
-                animations.entries
-                    .map((e) => MapEntry(e.key, e.value.createTicker()))
-                    .toList(),
-              )
-            : null {
+  }) : assert(
+         (size == null) == (autoResize ?? size == null),
+         '''If size is set, autoResize should be false or size should be null when autoResize is true.''',
+       ),
+       _current = current,
+       _animations = animations,
+       _autoResize = autoResize ?? size == null,
+       _animationTickers = animations != null
+           ? Map.fromEntries(
+               animations.entries
+                   .map((e) => MapEntry(e.key, e.value.createTicker()))
+                   .toList(),
+             )
+           : null {
     if (paint != null) {
       this.paint = paint;
     }
@@ -83,37 +91,41 @@ class SpriteAnimationGroupComponent<T> extends PositionComponent
     bool? autoResize,
     bool playing = true,
     Map<T, bool> removeOnFinish = const {},
+    bool autoResetTicker = true,
     Paint? paint,
     Vector2? position,
     Vector2? size,
     Vector2? scale,
     double? angle,
+    double nativeAngle = 0,
     Anchor? anchor,
     int? priority,
     ComponentKey? key,
   }) : this(
-          animations: data.map((key, value) {
-            return MapEntry(
-              key,
-              SpriteAnimation.fromFrameData(
-                image,
-                value,
-              ),
-            );
-          }),
-          current: current,
-          autoResize: autoResize,
-          removeOnFinish: removeOnFinish,
-          playing: playing,
-          paint: paint,
-          position: position,
-          size: size,
-          scale: scale,
-          angle: angle,
-          anchor: anchor,
-          priority: priority,
-          key: key,
-        );
+         animations: data.map((key, value) {
+           return MapEntry(
+             key,
+             SpriteAnimation.fromFrameData(
+               image,
+               value,
+             ),
+           );
+         }),
+         current: current,
+         autoResize: autoResize,
+         removeOnFinish: removeOnFinish,
+         autoResetTicker: autoResetTicker,
+         playing: playing,
+         paint: paint,
+         position: position,
+         size: size,
+         scale: scale,
+         angle: angle,
+         anchor: anchor,
+         nativeAngle: nativeAngle,
+         priority: priority,
+         key: key,
+       );
 
   SpriteAnimation? get animation => _animations?[current];
   SpriteAnimationTicker? get animationTicker => _animationTickers?[current];
@@ -121,16 +133,34 @@ class SpriteAnimationGroupComponent<T> extends PositionComponent
   /// Returns the current group state.
   T? get current => _current;
 
-  /// The the group state to given state.
+  /// The group state to given state.
   ///
   /// Will update [size] if [autoResize] is true.
   set current(T? value) {
+    assert(_animations != null, 'Animations not set');
+    assert(
+      _animations!.keys.contains(value),
+      'Animation not found for key: $value',
+    );
+
+    final changed = value != current;
     _current = value;
     _resizeToSprite();
+
+    if (changed) {
+      if (autoResetTicker) {
+        animationTicker?.reset();
+      }
+      _currentAnimationNotifier?.value = value;
+    }
   }
 
   /// Returns the map of animation state and their corresponding animations.
-  Map<T, SpriteAnimation>? get animations => _animations;
+  ///
+  /// If you want to change the contents of the map use the animations setter
+  /// and pass in a new map of animations.
+  Map<T, SpriteAnimation>? get animations =>
+      _animations != null ? Map.unmodifiable(_animations!) : null;
 
   /// Sets the given [value] as new animation state map.
   set animations(Map<T, SpriteAnimation>? value) {
@@ -171,10 +201,10 @@ class SpriteAnimationGroupComponent<T> extends PositionComponent
   @override
   void render(Canvas canvas) {
     animationTicker?.getSprite().render(
-          canvas,
-          size: size,
-          overridePaint: paint,
-        );
+      canvas,
+      size: size,
+      overridePaint: paint,
+    );
   }
 
   @mustCallSuper

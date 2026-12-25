@@ -14,6 +14,14 @@ class TimeScaleExample extends FlameGame
   static const description =
       'This example shows how time scale can be used to control game speed.';
 
+  TimeScaleExample()
+    : super(
+        camera: CameraComponent.withFixedResolution(
+          width: 640,
+          height: 360,
+        ),
+      );
+
   final gameSpeedText = TextComponent(
     text: 'Time Scale: 1',
     textRenderer: TextPaint(
@@ -31,17 +39,8 @@ class TimeScaleExample extends FlameGame
   @override
   Color backgroundColor() => const Color.fromARGB(255, 88, 114, 97);
 
-  final world = World();
-  late final CameraComponent cameraComponent;
-
   @override
   Future<void> onLoad() async {
-    cameraComponent = CameraComponent.withFixedResolution(
-      world: world,
-      width: 640,
-      height: 360,
-    );
-    addAll([world, cameraComponent]);
     final spriteSheet = SpriteSheet(
       image: await images.load('animations/chopper.png'),
       srcSize: Vector2.all(48),
@@ -76,15 +75,15 @@ class TimeScaleExample extends FlameGame
 }
 
 class _Chopper extends SpriteAnimationComponent
-    with HasGameRef<TimeScaleExample>, CollisionCallbacks {
+    with HasGameReference<TimeScaleExample>, CollisionCallbacks {
   _Chopper({
     super.animation,
     super.position,
     super.size,
     super.angle,
     super.anchor,
-  })  : _moveDirection = Vector2(0, 1)..rotate(angle ?? 0),
-        _initialPosition = position?.clone() ?? Vector2.zero();
+  }) : _moveDirection = Vector2(0, 1)..rotate(angle ?? 0),
+       _initialPosition = position?.clone() ?? Vector2.zero();
 
   final Vector2 _moveDirection;
   final _speed = 80.0;
@@ -109,17 +108,20 @@ class _Chopper extends SpriteAnimationComponent
   }
 
   @override
-  void onCollisionStart(Set<Vector2> _, PositionComponent other) {
+  void onCollisionStart(
+    Set<Vector2> intersectionPoints,
+    PositionComponent other,
+  ) {
     if (other is _Chopper) {
-      gameRef.timeScale = 0.25;
+      game.timeScale = 0.25;
     }
-    super.onCollisionStart(_, other);
+    super.onCollisionStart(intersectionPoints, other);
   }
 
   @override
   void onCollisionEnd(PositionComponent other) {
     if (other is _Chopper) {
-      gameRef.timeScale = 1.0;
+      game.timeScale = 1.0;
       _timer.timer.start();
     }
     super.onCollisionEnd(other);

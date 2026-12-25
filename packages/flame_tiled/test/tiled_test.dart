@@ -1,13 +1,14 @@
 import 'dart:ui';
 
+import 'package:flame/cache.dart';
 import 'package:flame/components.dart';
 import 'package:flame/extensions.dart';
 import 'package:flame/flame.dart';
 import 'package:flame/game.dart';
 import 'package:flame_tiled/flame_tiled.dart';
+import 'package:flame_tiled/src/renderable_layers/group_layer.dart';
 import 'package:flame_tiled/src/renderable_layers/tile_layers/tile_layer.dart';
-import 'package:flame_tiled/src/tile_atlas.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'test_asset_bundle.dart';
@@ -31,17 +32,51 @@ void main() {
     setUp(() async {
       Flame.bundle = TestAssetBundle(
         imageNames: ['map-level1.png', 'image1.png'],
-        stringNames: ['map.tmx'],
+        stringNames: ['map.tmx', 'tiles_custom_path/map_custom_path.tmx'],
       );
-      tiled = await TiledComponent.load('map.tmx', Vector2.all(16));
+      tiled = await TiledComponent.load(
+        'map.tmx',
+        Vector2.all(16),
+        key: ComponentKey.named('test'),
+      );
     });
 
-    test('correct loads the file', () async {
+    test('correct loads the file', () {
+      expect(tiled.tileMap.renderableLayers.length, equals(4));
+    });
+
+    test('component atlases returns the loaded atlases', () {
+      final atlases = tiled.atlases();
+      expect(atlases, hasLength(1));
+      expect(atlases.first.$1, equals('map-level1.png'));
+    });
+
+    test('correct loads the file, with different prefix', () async {
+      tiled = await TiledComponent.load(
+        'map_custom_path.tmx',
+        Vector2.all(16),
+        prefix: 'assets/tiles/tiles_custom_path/',
+      );
+
       expect(tiled.tileMap.renderableLayers.length, equals(3));
     });
 
+    test('throws assertion error if fileName contains a path', () async {
+      expectLater(
+        TiledComponent.load(
+          'path/to/map.tmx',
+          Vector2.all(16),
+        ),
+        throwsAssertionError,
+      );
+    });
+
+    test('assigns key', () async {
+      expect(tiled.key, equals(ComponentKey.named('test')));
+    });
+
     group('is positionable', () {
-      test('size, width, and height are readable - not writable', () async {
+      test('size, width, and height are readable - not writable', () {
         expect(tiled.size, Vector2(512.0, 2048.0));
         expect(tiled.width, 512);
         expect(tiled.height, 2048);
@@ -54,7 +89,7 @@ void main() {
         expect(tiled.size, Vector2(512.0, 2048.0));
       });
 
-      test('from constructor', () async {
+      test('from constructor', () {
         final map = TiledComponent(
           tiled.tileMap,
           position: Vector2(10, 20),
@@ -83,8 +118,10 @@ void main() {
       stringNames: ['map.tmx', 'tiles/external_tileset_1.tsx'],
     );
 
-    final tsxProvider =
-        await FlameTsxProvider.parse('tiles/external_tileset_1.tsx');
+    final tsxProvider = await FlameTsxProvider.parse(
+      'tiles/external_tileset_1.tsx',
+      Flame.bundle,
+    );
 
     expect(tsxProvider.getCachedSource() != null, true);
     final source = tsxProvider.getCachedSource()!;
@@ -101,11 +138,44 @@ void main() {
     );
   });
 
+  test('correctly loads external tileset with custom path', () async {
+    // Flame.bundle is a global static. Updating these in tests can lead to
+    // odd errors if you're trying to debug.
+    Flame.bundle = TestAssetBundle(
+      imageNames: ['map-level1.png', 'image1.png'],
+      stringNames: [
+        'map.tmx',
+        'tiles_custom_path/external_tileset_custom_path.tsx',
+      ],
+    );
+
+    // TestAssetBundle strips assets/tiles/ from the prefix.
+    final tsxProvider = await FlameTsxProvider.parse(
+      'external_tileset_custom_path.tsx',
+      Flame.bundle,
+      'assets/tiles/tiles_custom_path/',
+    );
+
+    expect(tsxProvider.getCachedSource() != null, true);
+    final source = tsxProvider.getCachedSource()!;
+    expect(source.getStringOrNull('name'), 'level1');
+    expect(source.getSingleChildOrNull('image'), isNotNull);
+    expect(
+      source.getSingleChildOrNull('image')!.getStringOrNull('width'),
+      '272',
+    );
+
+    expect(
+      tsxProvider.filename == 'external_tileset_custom_path.tsx',
+      true,
+    );
+  });
+
   group('Layered tiles render correctly with layered sprite batch', () {
     late Uint8List canvasPixelData;
     late RenderableTiledMap overlapMap;
     setUp(() async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           'green_sprite.png',
           'red_sprite.png',
@@ -115,6 +185,8 @@ void main() {
       overlapMap = await RenderableTiledMap.fromFile(
         '2_tiles-green_on_red.tmx',
         Vector2.all(16),
+        bundle: bundle,
+        images: Images(bundle: bundle),
       );
       final canvasRecorder = PictureRecorder();
       final canvas = Canvas(canvasRecorder);
@@ -154,7 +226,8 @@ void main() {
 
       var allRed = true;
       for (var i = 0; i < rightTilePixels.length; i += pixel) {
-        allRed &= rightTilePixels[i] == 255 &&
+        allRed &=
+            rightTilePixels[i] == 255 &&
             rightTilePixels[i + 1] == 0 &&
             rightTilePixels[i + 2] == 0 &&
             rightTilePixels[i + 3] == 255;
@@ -178,7 +251,8 @@ void main() {
 
       var allGreen = true;
       for (var i = 0; i < leftTilePixels.length; i += pixel) {
-        allGreen &= leftTilePixels[i] == 0 &&
+        allGreen &=
+            leftTilePixels[i] == 0 &&
             leftTilePixels[i + 1] == 255 &&
             leftTilePixels[i + 2] == 0 &&
             leftTilePixels[i + 3] == 255;
@@ -204,7 +278,7 @@ void main() {
     }
 
     setUp(() async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           '4_color_sprite.png',
         ],
@@ -213,6 +287,8 @@ void main() {
       overlapMap = await RenderableTiledMap.fromFile(
         '8_tiles-flips.tmx',
         Vector2.all(16),
+        bundle: bundle,
+        images: Images(bundle: bundle),
       );
 
       pixelsBeforeFlipApplied = await renderMap();
@@ -223,16 +299,20 @@ void main() {
     test('[useAtlas = true] Green tile pixels are in correct spots', () {
       const oneColorRect = 8;
       final leftTilePixels = <int>[];
-      for (var i = 65 * oneColorRect * pixel;
-          i < ((64 * 23) + (oneColorRect * 3)) * pixel;
-          i += 64 * pixel) {
-        leftTilePixels
-            .addAll(pixelsAfterFlipApplied.getRange(i, i + (16 * pixel)));
+      for (
+        var i = 65 * oneColorRect * pixel;
+        i < ((64 * 23) + (oneColorRect * 3)) * pixel;
+        i += 64 * pixel
+      ) {
+        leftTilePixels.addAll(
+          pixelsAfterFlipApplied.getRange(i, i + (16 * pixel)),
+        );
       }
 
       var allGreen = true;
       for (var i = 0; i < leftTilePixels.length; i += pixel) {
-        allGreen &= leftTilePixels[i] == 0 &&
+        allGreen &=
+            leftTilePixels[i] == 0 &&
             leftTilePixels[i + 1] == 255 &&
             leftTilePixels[i + 2] == 0 &&
             leftTilePixels[i + 3] == 255;
@@ -240,15 +320,19 @@ void main() {
       expect(allGreen, true);
 
       final rightTilePixels = <int>[];
-      for (var i = 69 * 8 * pixel;
-          i < ((64 * 23) + (8 * 7)) * pixel;
-          i += 64 * pixel) {
-        rightTilePixels
-            .addAll(pixelsAfterFlipApplied.getRange(i, i + (16 * pixel)));
+      for (
+        var i = 69 * 8 * pixel;
+        i < ((64 * 23) + (8 * 7)) * pixel;
+        i += 64 * pixel
+      ) {
+        rightTilePixels.addAll(
+          pixelsAfterFlipApplied.getRange(i, i + (16 * pixel)),
+        );
       }
 
       for (var i = 0; i < rightTilePixels.length; i += pixel) {
-        allGreen &= rightTilePixels[i] == 0 &&
+        allGreen &=
+            rightTilePixels[i] == 0 &&
             rightTilePixels[i + 1] == 255 &&
             rightTilePixels[i + 2] == 0 &&
             rightTilePixels[i + 3] == 255;
@@ -258,16 +342,20 @@ void main() {
 
     test('[useAtlas = false] Green tile pixels are in correct spots', () {
       final leftTilePixels = <int>[];
-      for (var i = 65 * 8 * pixel;
-          i < ((64 * 23) + (8 * 3)) * pixel;
-          i += 64 * pixel) {
-        leftTilePixels
-            .addAll(pixelsBeforeFlipApplied.getRange(i, i + (16 * pixel)));
+      for (
+        var i = 65 * 8 * pixel;
+        i < ((64 * 23) + (8 * 3)) * pixel;
+        i += 64 * pixel
+      ) {
+        leftTilePixels.addAll(
+          pixelsBeforeFlipApplied.getRange(i, i + (16 * pixel)),
+        );
       }
 
       var allGreen = true;
       for (var i = 0; i < leftTilePixels.length; i += pixel) {
-        allGreen &= leftTilePixels[i] == 0 &&
+        allGreen &=
+            leftTilePixels[i] == 0 &&
             leftTilePixels[i + 1] == 255 &&
             leftTilePixels[i + 2] == 0 &&
             leftTilePixels[i + 3] == 255;
@@ -275,15 +363,19 @@ void main() {
       expect(allGreen, true);
 
       final rightTilePixels = <int>[];
-      for (var i = 69 * 8 * pixel;
-          i < ((64 * 23) + (8 * 7)) * pixel;
-          i += 64 * pixel) {
-        rightTilePixels
-            .addAll(pixelsBeforeFlipApplied.getRange(i, i + (16 * pixel)));
+      for (
+        var i = 69 * 8 * pixel;
+        i < ((64 * 23) + (8 * 7)) * pixel;
+        i += 64 * pixel
+      ) {
+        rightTilePixels.addAll(
+          pixelsBeforeFlipApplied.getRange(i, i + (16 * pixel)),
+        );
       }
 
       for (var i = 0; i < rightTilePixels.length; i += pixel) {
-        allGreen &= rightTilePixels[i] == 0 &&
+        allGreen &=
+            rightTilePixels[i] == 0 &&
             rightTilePixels[i + 1] == 255 &&
             rightTilePixels[i + 2] == 0 &&
             rightTilePixels[i + 3] == 255;
@@ -297,7 +389,7 @@ void main() {
     Uint8List? rendered;
 
     Future<void> prepareForGolden({required bool ignoreFlip}) async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           '4_color_sprite.png',
         ],
@@ -308,6 +400,8 @@ void main() {
           '8_tiles-flips.tmx',
           Vector2.all(16),
           ignoreFlip: ignoreFlip,
+          bundle: bundle,
+          images: Images(bundle: bundle),
         ),
       );
 
@@ -347,8 +441,11 @@ void main() {
         imageNames: ['map-level1.png'],
         stringNames: ['layers_test.tmx'],
       );
-      renderableTiledMap =
-          await RenderableTiledMap.fromFile('layers_test.tmx', Vector2.all(32));
+      renderableTiledMap = await RenderableTiledMap.fromFile(
+        'layers_test.tmx',
+        Vector2.all(32),
+        bundle: Flame.bundle,
+      );
     });
 
     test('Get Tile Layer', () {
@@ -402,17 +499,17 @@ void main() {
       component = await TiledComponent.load(
         'map.tmx',
         Vector2(16, 16),
+        bundle: Flame.bundle,
       );
-
-      final world = World(children: [component]);
-      final cameraComponent = CameraComponent(world: world);
 
       // Need to initialize a game and call `onLoad` and `onGameResize` to
       // get the camera and canvas sizes all initialized
-      final game = FlameGame(children: [world, cameraComponent]);
-      cameraComponent.viewfinder.anchor = Anchor.center;
-      cameraComponent.viewfinder.position = Vector2(150, 20);
-      cameraComponent.viewport.size = mapSizePx.clone();
+      final game = FlameGame();
+      game.onGameResize(mapSizePx);
+      final camera = game.camera;
+      game.world.add(component);
+      camera.viewfinder.position = Vector2(150, 20);
+      camera.viewport.size = mapSizePx.clone();
       game.onGameResize(mapSizePx);
       component.onGameResize(mapSizePx);
       await component.onLoad();
@@ -438,7 +535,7 @@ void main() {
     late TiledComponent component;
 
     setUp(() async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           'isometric_spritesheet.png',
         ],
@@ -447,6 +544,8 @@ void main() {
       component = await TiledComponent.load(
         'test_isometric.tmx',
         Vector2(256 / 4, 128 / 4),
+        bundle: bundle,
+        images: Images(bundle: bundle),
       );
     });
 
@@ -472,7 +571,7 @@ void main() {
       String imageFile,
       Vector2 destTileSize,
     ) async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           imageFile,
         ],
@@ -481,10 +580,12 @@ void main() {
       return component = await TiledComponent.load(
         tmxFile,
         destTileSize,
+        bundle: bundle,
+        images: Images(bundle: bundle),
       );
     }
 
-    test('flat + even staggerd', () async {
+    test('flat + even staggered', () async {
       await setupMap(
         'flat_hex_even.tmx',
         'Tileset_Hexagonal_FlatTop_60x39_60x60.png',
@@ -498,7 +599,7 @@ void main() {
       expect(pngData, matchesGoldenFile('goldens/flat_hex_even.png'));
     });
 
-    test('flat + odd staggerd', () async {
+    test('flat + odd staggered', () async {
       await setupMap(
         'flat_hex_odd.tmx',
         'Tileset_Hexagonal_FlatTop_60x39_60x60.png',
@@ -512,7 +613,7 @@ void main() {
       expect(pngData, matchesGoldenFile('goldens/flat_hex_odd.png'));
     });
 
-    test('pointy + even staggerd', () async {
+    test('pointy + even staggered', () async {
       await setupMap(
         'pointy_hex_even.tmx',
         'Tileset_Hexagonal_PointyTop_60x52_60x80.png',
@@ -526,7 +627,7 @@ void main() {
       expect(pngData, matchesGoldenFile('goldens/pointy_hex_even.png'));
     });
 
-    test('pointy + odd staggerd', () async {
+    test('pointy + odd staggered', () async {
       await setupMap(
         'pointy_hex_odd.tmx',
         'Tileset_Hexagonal_PointyTop_60x52_60x80.png',
@@ -541,7 +642,7 @@ void main() {
     });
   });
 
-  group('isometric staggered', () {
+  group('tile offset', () {
     late TiledComponent component;
 
     Future<TiledComponent> setupMap(
@@ -549,7 +650,7 @@ void main() {
       String imageFile,
       Vector2 destTileSize,
     ) async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           imageFile,
         ],
@@ -558,6 +659,101 @@ void main() {
       return component = await TiledComponent.load(
         tmxFile,
         destTileSize,
+        bundle: bundle,
+        images: Images(bundle: bundle),
+      );
+    }
+
+    test('tile offset hexagonal', () async {
+      await setupMap(
+        // flame tiled currently does not support hexagon side length property,
+        // to use export from Tiled, tweak that value
+        'test_tile_offset_hexagonal.tmx',
+        '4_color_sprite.png',
+        Vector2(16, 16),
+      );
+
+      expect(component.size, Vector2(40, 28));
+
+      final pngData = await renderMapToPng(component);
+
+      expect(
+        pngData,
+        matchesGoldenFile('goldens/test_tile_offset_hexagonal.png'),
+      );
+    });
+
+    test('tile offset isometric', () async {
+      await setupMap(
+        'test_tile_offset_isometric.tmx',
+        '4_color_sprite.png',
+        Vector2(16, 16),
+      );
+
+      expect(component.size, Vector2(32, 32));
+
+      final pngData = await renderMapToPng(component);
+
+      expect(
+        pngData,
+        matchesGoldenFile('goldens/test_tile_offset_isometric.png'),
+      );
+    });
+
+    test('tile offset orthogonal', () async {
+      await setupMap(
+        'test_tile_offset_orthogonal.tmx',
+        '4_color_sprite.png',
+        Vector2(16, 16),
+      );
+
+      expect(component.size, Vector2(32, 32));
+
+      final pngData = await renderMapToPng(component);
+
+      expect(
+        pngData,
+        matchesGoldenFile('goldens/test_tile_offset_orthogonal.png'),
+      );
+    });
+
+    test('tile offset staggered', () async {
+      await setupMap(
+        'test_tile_offset_staggered.tmx',
+        '4_color_sprite.png',
+        Vector2(16, 16),
+      );
+
+      expect(component.size, Vector2(40, 24));
+
+      final pngData = await renderMapToPng(component);
+
+      expect(
+        pngData,
+        matchesGoldenFile('goldens/test_tile_offset_staggered.png'),
+      );
+    });
+  });
+
+  group('isometric staggered', () {
+    late TiledComponent component;
+
+    Future<TiledComponent> setupMap(
+      String tmxFile,
+      String imageFile,
+      Vector2 destTileSize,
+    ) async {
+      final bundle = TestAssetBundle(
+        imageNames: [
+          imageFile,
+        ],
+        stringNames: [tmxFile],
+      );
+      return component = await TiledComponent.load(
+        tmxFile,
+        destTileSize,
+        bundle: bundle,
+        images: Images(bundle: bundle),
       );
     }
 
@@ -637,7 +833,7 @@ void main() {
     Future<void> setupMap(
       Vector2 destTileSize,
     ) async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           'isometric_spritesheet.png',
         ],
@@ -646,6 +842,8 @@ void main() {
       component = await TiledComponent.load(
         'test_shifted.tmx',
         destTileSize,
+        bundle: bundle,
+        images: Images(bundle: bundle),
       );
     }
 
@@ -687,13 +885,18 @@ void main() {
     final size = Vector2(256 / 2, 128 / 2);
 
     setUp(() async {
-      Flame.bundle = TestAssetBundle(
+      final bundle = TestAssetBundle(
         imageNames: [
           'isometric_spritesheet.png',
         ],
         stringNames: ['test_isometric.tmx'],
       );
-      component = await TiledComponent.load('test_isometric.tmx', size);
+      component = await TiledComponent.load(
+        'test_isometric.tmx',
+        size,
+        bundle: bundle,
+        images: Images(bundle: bundle),
+      );
     });
     test('from all layers', () {
       var stack = component.tileMap.tileStack(0, 0, all: true);
@@ -749,11 +952,11 @@ void main() {
       'orthogonal',
       'isometric',
       'hexagonal',
-      'staggered'
+      'staggered',
     ]) {
       group(mapType, () {
         setUp(() async {
-          Flame.bundle = TestAssetBundle(
+          final bundle = TestAssetBundle(
             imageNames: [
               '0x72_DungeonTilesetII_v1.4.png',
             ],
@@ -762,6 +965,8 @@ void main() {
           component = await TiledComponent.load(
             'dungeon_animation_$mapType.tmx',
             size,
+            bundle: bundle,
+            images: Images(bundle: bundle),
           );
           map = component.tileMap;
         });
@@ -801,27 +1006,27 @@ void main() {
 
           final waterAnimation = layer.animations.first;
           final spikeAnimation = layer.animations.last;
-          expect(waterAnimation.frames.durations, [.18, .17, .15]);
-          expect(spikeAnimation.frames.durations, [.176, .176, .176, .176]);
+          expect(waterAnimation.frames.durations, [0.18, 0.17, 0.15]);
+          expect(spikeAnimation.frames.durations, [0.176, 0.176, 0.176, 0.176]);
 
-          map.update(.177);
+          map.update(0.177);
           expect(waterAnimation.frame, 0);
-          expect(waterAnimation.frames.frameTime, .177);
+          expect(waterAnimation.frames.frameTime, 0.177);
           expect(
             waterAnimation.batchedSource.toRect(),
             waterAnimation.frames.sources[0],
           );
 
           expect(spikeAnimation.frame, 1);
-          expect(spikeAnimation.frames.frameTime, moreOrLessEquals(.001));
+          expect(spikeAnimation.frames.frameTime, moreOrLessEquals(0.001));
           expect(
             spikeAnimation.batchedSource.toRect(),
             spikeAnimation.frames.sources[1],
           );
 
-          map.update(.003);
+          map.update(0.003);
           expect(waterAnimation.frame, 1);
-          expect(waterAnimation.frames.frameTime, moreOrLessEquals(.0));
+          expect(waterAnimation.frames.frameTime, moreOrLessEquals(0.0));
           expect(spikeAnimation.frame, 1);
           expect(spikeAnimation.frames.frameTime, moreOrLessEquals(0.004));
 
@@ -865,5 +1070,176 @@ void main() {
         });
       });
     }
+  });
+
+  group('oversized tiles', () {
+    late TiledComponent component;
+    final size = Vector2(16, 16);
+
+    for (final mapType in [
+      'orthogonal',
+      'isometric',
+      'hexagonal',
+      'staggered',
+    ]) {
+      group(mapType, () {
+        setUp(() async {
+          final bundle = TestAssetBundle(
+            imageNames: [
+              '0x72_DungeonTilesetII_v1.4.png',
+            ],
+            stringNames: ['oversized_tiles_$mapType.tmx'],
+          );
+          component = await TiledComponent.load(
+            'oversized_tiles_$mapType.tmx',
+            size,
+            bundle: bundle,
+            images: Images(bundle: bundle),
+          );
+        });
+
+        test('renders ($mapType)', () async {
+          final pngData = await renderMapToPng(component);
+          await expectLater(
+            pngData,
+            matchesGoldenFile('goldens/oversized_tiles_$mapType.png'),
+          );
+        });
+      });
+    }
+  });
+
+  group('RenderableTiledMap.TileData', () {
+    late RenderableTiledMap renderableTiledMap;
+
+    setUp(() async {
+      final bundle = TestAssetBundle(
+        imageNames: ['4_color_sprite.png'],
+        stringNames: ['deleted_layer_map.tmx'],
+      );
+      renderableTiledMap = await RenderableTiledMap.fromFile(
+        'deleted_layer_map.tmx',
+        Vector2.all(16),
+        bundle: bundle,
+        images: Images(bundle: bundle),
+      );
+    });
+
+    test('same TileData is found by layerId and layerIndex', () {
+      final tileData1 = renderableTiledMap.getTileData(layerId: 6, x: 5, y: 3);
+      final tileData2 = renderableTiledMap.getTileDataByLayerIndex(
+        layerIndex: 4,
+        x: 5,
+        y: 3,
+      );
+      expect(tileData1, isNotNull);
+      expect(tileData2, isNotNull);
+      expect(tileData1, equals(tileData2));
+    });
+
+    test('returns null for non-existent layer', () {
+      expect(renderableTiledMap.getTileData(layerId: 3, x: 1, y: 1), isNull);
+      expect(renderableTiledMap.getTileData(layerId: 5, x: 1, y: 1), isNull);
+    });
+  });
+
+  group('RenderableTiledMap.LayerOpacity', () {
+    late RenderableTiledMap renderableTiledMap;
+
+    setUp(() async {
+      Flame.bundle = TestAssetBundle(
+        imageNames: ['map-level1.png'],
+        stringNames: ['layers_test.tmx'],
+      );
+      renderableTiledMap = await RenderableTiledMap.fromFile(
+        'layers_test.tmx',
+        Vector2.all(32),
+        bundle: Flame.bundle,
+      );
+    });
+
+    test('getLayerOpacity returns 1.0 by default', () {
+      expect(renderableTiledMap.getLayerOpacity(0), equals(1.0));
+    });
+
+    test('setLayerOpacity changes the layer opacity', () {
+      renderableTiledMap.setLayerOpacity(0, opacity: 0.5);
+      expect(renderableTiledMap.getLayerOpacity(0), equals(0.5));
+    });
+
+    test('setLayerOpacity sets opacity to 0', () {
+      renderableTiledMap.setLayerOpacity(0, opacity: 0.0);
+      expect(renderableTiledMap.getLayerOpacity(0), equals(0.0));
+    });
+
+    test('setLayerOpacity sets opacity to 1', () {
+      renderableTiledMap.setLayerOpacity(0, opacity: 0.25);
+      renderableTiledMap.setLayerOpacity(0, opacity: 1.0);
+      expect(renderableTiledMap.getLayerOpacity(0), equals(1.0));
+    });
+
+    test('setLayerOpacity asserts on out-of-range value', () {
+      expect(
+        () => renderableTiledMap.setLayerOpacity(0, opacity: 1.5),
+        throwsA(isA<AssertionError>()),
+      );
+      expect(
+        () => renderableTiledMap.setLayerOpacity(0, opacity: -0.1),
+        throwsA(isA<AssertionError>()),
+      );
+    });
+  });
+
+  group('RenderableTiledMap.LayerOpacity nested groups', () {
+    // map.tmx layer structure (renderableLayers indices):
+    //   0: FlameTileLayer  "Ground"          (opacity 1.0)
+    //   1: GroupLayer      "Background"      (opacity 0.8)
+    //      └─ FlameTileLayer "Sky tiles"     (own opacity 0.9, effective 0.72)
+    //   2: FlameImageLayer "Image Layer 2"   (opacity 1.0)
+    //   3: FlameImageLayer "Sky artifact"    (opacity 0.2)
+    late RenderableTiledMap renderableTiledMap;
+
+    setUp(() async {
+      Flame.bundle = TestAssetBundle(
+        imageNames: ['image1.png', 'map-level1.png'],
+        stringNames: ['map.tmx'],
+      );
+      renderableTiledMap = await RenderableTiledMap.fromFile(
+        'map.tmx',
+        Vector2.all(16),
+        bundle: Flame.bundle,
+      );
+    });
+
+    test('child effective opacity is parent * own', () {
+      // GroupLayer opacity=0.8, child TileLayer own opacity=0.9 → 0.72
+      final group = renderableTiledMap.renderableLayers[1] as GroupLayer;
+      final child = group.children.first as FlameTileLayer;
+      expect(child.opacity, closeTo(0.72, 1e-6));
+    });
+
+    test('setting GroupLayer opacity updates child effective opacity', () {
+      // Change group from 0.8→0.5; child own opacity stays 0.9→effective 0.45
+      renderableTiledMap.setLayerOpacity(1, opacity: 0.5);
+      final group = renderableTiledMap.renderableLayers[1] as GroupLayer;
+      expect(group.opacity, equals(0.5));
+      final child = group.children.first as FlameTileLayer;
+      expect(child.opacity, closeTo(0.45, 1e-6));
+    });
+
+    test('setting GroupLayer opacity to 0 makes child fully transparent', () {
+      renderableTiledMap.setLayerOpacity(1, opacity: 0.0);
+      final group = renderableTiledMap.renderableLayers[1] as GroupLayer;
+      final child = group.children.first as FlameTileLayer;
+      expect(child.opacity, equals(0.0));
+    });
+
+    test('sibling layers are not affected by group opacity change', () {
+      renderableTiledMap.setLayerOpacity(1, opacity: 0.1);
+      // "Ground" at index 0 has no parent, so remains 1.0
+      expect(renderableTiledMap.getLayerOpacity(0), equals(1.0));
+      // "Sky artifact" at index 3 is independent
+      expect(renderableTiledMap.getLayerOpacity(3), equals(0.2));
+    });
   });
 }

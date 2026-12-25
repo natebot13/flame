@@ -1,5 +1,6 @@
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
+import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
 import 'package:flame/geometry.dart';
 import 'package:flame/src/geometry/shape_intersections.dart'
@@ -19,6 +20,9 @@ mixin ShapeHitbox on ShapeComponent implements Hitbox<ShapeHitbox> {
     }
     collisionTypeNotifier.value = type;
   }
+
+  @override
+  Color debugColor = const Color(0xFFFFFF00);
 
   @override
   CollisionType get collisionType => collisionTypeNotifier.value;
@@ -74,21 +78,28 @@ mixin ShapeHitbox on ShapeComponent implements Hitbox<ShapeHitbox> {
   @override
   void onMount() {
     super.onMount();
-    _hitboxParent = ancestors().firstWhere(
-      (c) => c is PositionComponent && c is! CompositeHitbox,
-      orElse: () {
-        throw StateError('A ShapeHitbox needs a PositionComponent ancestor');
-      },
-    ) as PositionComponent;
+    _hitboxParent =
+        ancestors().firstWhere(
+              (c) => c is PositionComponent && c is! CompositeHitbox,
+              orElse: () {
+                throw StateError(
+                  'A ShapeHitbox needs a PositionComponent ancestor',
+                );
+              },
+            )
+            as PositionComponent;
 
     _transformListener = () {
       _validAabb = false;
       onAabbChanged?.call();
     };
-    ancestors(includeSelf: true).whereType<PositionComponent>().forEach((c) {
-      _transformAncestors.add(c.transform);
-      c.transform.addListener(_transformListener);
-    });
+    final positionComponents = ancestors(
+      includeSelf: true,
+    ).whereType<PositionComponent>();
+    for (final ancestor in positionComponents) {
+      _transformAncestors.add(ancestor.transform);
+      ancestor.transform.addListener(_transformListener);
+    }
 
     if (shouldFillParent) {
       _parentSizeListener = () {
@@ -114,6 +125,18 @@ mixin ShapeHitbox on ShapeComponent implements Hitbox<ShapeHitbox> {
       hitboxParent.size.removeListener(_parentSizeListener!);
     }
     _transformAncestors.forEach((t) => t.removeListener(_transformListener));
+
+    // End all active collisions before removing from collision detection.
+    // This ensures the parent component's activeCollisions is properly cleaned
+    // up during processLifecycleEvents(), before collisionDetection.run()
+    // processes new collisions in the same tick.
+    if (_activeCollisions != null && _activeCollisions!.isNotEmpty) {
+      for (final other in _activeCollisions!.toList()) {
+        onCollisionEnd(other);
+        other.onCollisionEnd(this);
+      }
+    }
+
     _collisionDetection?.remove(this);
     super.onRemove();
   }
@@ -166,7 +189,12 @@ mixin ShapeHitbox on ShapeComponent implements Hitbox<ShapeHitbox> {
   /// parents boundaries.
   void fillParent();
 
-  Aabb2 _recalculateAabb() {
+  /// Computes the axis-aligned bounding box for this hitbox.
+  ///
+  /// Subclasses can override this to provide a tighter AABB. The default
+  /// implementation uses the absolute scaled size and rotation.
+  @protected
+  void computeAabb(Aabb2 aabb) {
     final size = absoluteScaledSize;
     // This has double.minPositive since a point on the edge of the AABB is
     // currently counted as outside.
@@ -175,10 +203,15 @@ mixin ShapeHitbox on ShapeComponent implements Hitbox<ShapeHitbox> {
       size.y / 2 + _extentEpsilon,
     );
     _rotationMatrix.setRotationZ(absoluteAngle);
-    _validAabb = true;
-    return _aabb
+    aabb
       ..setCenterAndHalfExtents(absoluteCenter, _halfExtents)
       ..rotate(_rotationMatrix);
+  }
+
+  Aabb2 _recalculateAabb() {
+    computeAabb(_aabb);
+    _validAabb = true;
+    return _aabb;
   }
 
   //#region CollisionCallbacks methods
@@ -235,14 +268,17 @@ mixin ShapeHitbox on ShapeComponent implements Hitbox<ShapeHitbox> {
   bool onComponentTypeCheck(PositionComponent other) {
     final otherHitboxParent = (other as ShapeHitbox).hitboxParent;
 
-    final thisCanCollideWithOther = (hitboxParent is! CollisionCallbacks) ||
-        (hitboxParent as CollisionCallbacks)
-            .onComponentTypeCheck(otherHitboxParent);
+    final thisCanCollideWithOther =
+        (hitboxParent is! CollisionCallbacks) ||
+        (hitboxParent as CollisionCallbacks).onComponentTypeCheck(
+          otherHitboxParent,
+        );
 
     final otherCanCollideWithThis =
         (otherHitboxParent is! CollisionCallbacks) ||
-            (otherHitboxParent as CollisionCallbacks)
-                .onComponentTypeCheck(hitboxParent);
+        (otherHitboxParent as CollisionCallbacks).onComponentTypeCheck(
+          hitboxParent,
+        );
 
     return thisCanCollideWithOther && otherCanCollideWithThis;
   }
@@ -256,5 +292,5 @@ mixin ShapeHitbox on ShapeComponent implements Hitbox<ShapeHitbox> {
   @override
   CollisionEndCallback<ShapeHitbox>? onCollisionEndCallback;
 
-//#endregion
+  //#endregion
 }

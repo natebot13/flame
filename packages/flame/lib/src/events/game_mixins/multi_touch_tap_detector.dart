@@ -1,6 +1,6 @@
-import 'package:flame/src/events/interfaces/multi_tap_listener.dart';
+import 'package:flame/events.dart';
+import 'package:flame/src/events/tap_config.dart';
 import 'package:flame/src/game/game.dart';
-import 'package:flame/src/gestures/events.dart';
 import 'package:flutter/gestures.dart';
 
 /// Mixin that can be added to a [Game] allowing it to receive tap events.
@@ -23,7 +23,7 @@ mixin MultiTouchTapDetector on Game implements MultiTapListener {
 
   //#region MultiTapListener API
   @override
-  double get longTapDelay => 0.300;
+  double get longTapDelay => TapConfig.longTapDelay;
 
   @override
   void handleTap(int pointerId) => onTap(pointerId);
@@ -47,13 +47,4 @@ mixin MultiTouchTapDetector on Game implements MultiTapListener {
   }
 
   //#endregion
-
-  @override
-  void mount() {
-    gestureDetectors.add<MultiTapGestureRecognizer>(
-      MultiTapGestureRecognizer.new,
-      (MultiTapGestureRecognizer instance) {},
-    );
-    super.mount();
-  }
 }

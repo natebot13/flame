@@ -1,16 +1,16 @@
 # Flame
 
-- [File Structure](structure.md)
+- [Getting Started](../README.md)
 - [Game Widget](game_widget.md)
-- [Game Loop](game.md)
-- [Components](components.md)
+- [The game class](game.md)
+- [Assets Structure](structure.md)
+- [Components](components/components.md)
+- [Inputs](inputs/inputs.md)
+- [Camera](camera.md)
+- [Effects](effects/effects.md)
+- [Collision Detection](collision_detection.md)
 - [Router](router.md)
 - [Platforms](platforms.md)
-- [Collision Detection](collision_detection.md)
-- [Effects](effects.md)
-- [Camera & Viewport](camera_and_viewport.md)
-- [Camera Component](camera_component.md)
-- [Inputs](inputs/inputs.md)
 - [Rendering](rendering/rendering.md)
 - [Layout](layout/layout.md)
 - [Overlays](overlays.md)
@@ -19,17 +19,17 @@
 ```{toctree}
 :hidden:
 
-File Structure       <structure.md>
+Getting Started      <../README.md>
 Game Widget          <game_widget.md>
-Game Loop            <game.md>
-Components           <components.md>
+The game class       <game.md>
+Assets Structure     <structure.md>
+Components           <components/components.md>
+Inputs               <inputs/inputs.md>
+Camera               <camera.md>
+Effects              <effects/effects.md>
+Collision Detection  <collision_detection.md>
 Router               <router.md>
 Platforms            <platforms.md>
-Collision Detection  <collision_detection.md>
-Effects              <effects.md>
-Camera & Viewport    <camera_and_viewport.md>
-Camera Component     <camera_component.md>
-Inputs               <inputs/inputs.md>
 Rendering            <rendering/rendering.md>
 Layout               <layout/layout.md>
 Overlays             <overlays.md>

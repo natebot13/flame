@@ -51,29 +51,29 @@ void main() {
       },
       'collidable callbacks are called when removing a Collidable':
           (game) async {
-        final blockA = TestBlock(
-          Vector2.zero(),
-          Vector2.all(10),
-        );
-        final blockB = TestBlock(
-          Vector2.all(1),
-          Vector2.all(10),
-        );
-        await game.ensureAddAll([blockA, blockB]);
-        game.update(0);
-        expect(blockA.collidingWith(blockB), true);
-        expect(blockB.collidingWith(blockA), true);
-        expect(blockA.activeCollisions.length, 1);
-        expect(blockB.activeCollisions.length, 1);
-        game.remove(blockA);
-        game.update(0);
-        expect(blockA.endCounter, 1);
-        expect(blockB.endCounter, 1);
-        expect(blockA.collidingWith(blockB), false);
-        expect(blockB.collidingWith(blockA), false);
-        expect(blockA.activeCollisions.length, 0);
-        expect(blockB.activeCollisions.length, 0);
-      },
+            final blockA = TestBlock(
+              Vector2.zero(),
+              Vector2.all(10),
+            );
+            final blockB = TestBlock(
+              Vector2.all(1),
+              Vector2.all(10),
+            );
+            await game.ensureAddAll([blockA, blockB]);
+            game.update(0);
+            expect(blockA.collidingWith(blockB), true);
+            expect(blockB.collidingWith(blockA), true);
+            expect(blockA.activeCollisions.length, 1);
+            expect(blockB.activeCollisions.length, 1);
+            game.remove(blockA);
+            game.update(0);
+            expect(blockA.endCounter, 1);
+            expect(blockB.endCounter, 1);
+            expect(blockA.collidingWith(blockB), false);
+            expect(blockB.collidingWith(blockA), false);
+            expect(blockA.activeCollisions.length, 0);
+            expect(blockB.activeCollisions.length, 0);
+          },
       'hitbox callbacks are called': (game) async {
         final blockA = TestBlock(
           Vector2.zero(),
@@ -143,28 +143,28 @@ void main() {
       },
       'hitboxParent is PositionComponent but not CollisionCallbacks':
           (game) async {
-        final player = PositionComponent(
-          position: Vector2.all(0),
-          size: Vector2.all(10),
-          children: [
-            Component(
+            final player = PositionComponent(
+              position: Vector2.all(0),
+              size: Vector2.all(10),
               children: [
-                Component(children: [TestHitbox()]),
+                Component(
+                  children: [
+                    Component(children: [TestHitbox()]),
+                  ],
+                ),
               ],
-            ),
-          ],
-        );
-        final block = TestBlock(Vector2.all(100), Vector2.all(10));
+            );
+            final block = TestBlock(Vector2.all(100), Vector2.all(10));
 
-        await game.ensureAddAll([player, block]);
+            await game.ensureAddAll([player, block]);
 
-        block.position = Vector2.all(5);
-        game.update(0);
+            block.position = Vector2.all(5);
+            game.update(0);
 
-        expect(block.startCounter, 1);
-        expect(block.onCollisionCounter, 1);
-        expect(block.endCounter, 0);
-      },
+            expect(block.startCounter, 1);
+            expect(block.onCollisionCounter, 1);
+            expect(block.endCounter, 0);
+          },
     });
   });
 
@@ -197,52 +197,52 @@ void main() {
     },
     'hitbox end callbacks are called when hitbox is moved away fast':
         (game) async {
-      final blockA = TestBlock(
-        Vector2.zero(),
-        Vector2.all(10),
-      );
-      final blockB = TestBlock(
-        Vector2.all(1),
-        Vector2.all(10),
-      );
-      final hitboxA = blockA.hitbox;
-      final hitboxB = blockB.hitbox;
-      await game.ensureAddAll([blockA, blockB]);
-      game.update(0);
-      expect(hitboxA.collidingWith(hitboxB), true);
-      expect(hitboxB.collidingWith(hitboxA), true);
-      expect(hitboxA.activeCollisions.length, 1);
-      expect(hitboxB.activeCollisions.length, 1);
-      blockB.position = Vector2.all(1000);
-      game.update(0);
-      expect(hitboxA.collidingWith(hitboxB), false);
-      expect(hitboxB.collidingWith(hitboxA), false);
-      expect(hitboxA.activeCollisions.length, 0);
-      expect(hitboxB.activeCollisions.length, 0);
-      expect(hitboxA.endCounter, 1);
-      expect(hitboxB.endCounter, 1);
-    },
+          final blockA = TestBlock(
+            Vector2.zero(),
+            Vector2.all(10),
+          );
+          final blockB = TestBlock(
+            Vector2.all(1),
+            Vector2.all(10),
+          );
+          final hitboxA = blockA.hitbox;
+          final hitboxB = blockB.hitbox;
+          await game.ensureAddAll([blockA, blockB]);
+          game.update(0);
+          expect(hitboxA.collidingWith(hitboxB), true);
+          expect(hitboxB.collidingWith(hitboxA), true);
+          expect(hitboxA.activeCollisions.length, 1);
+          expect(hitboxB.activeCollisions.length, 1);
+          blockB.position = Vector2.all(1000);
+          game.update(0);
+          expect(hitboxA.collidingWith(hitboxB), false);
+          expect(hitboxB.collidingWith(hitboxA), false);
+          expect(hitboxA.activeCollisions.length, 0);
+          expect(hitboxB.activeCollisions.length, 0);
+          expect(hitboxA.endCounter, 1);
+          expect(hitboxB.endCounter, 1);
+        },
     'onCollisionEnd is only called when there previously was a collision':
         (game) async {
-      final blockA = TestBlock(
-        Vector2.zero(),
-        Vector2.all(10),
-      );
-      final blockB = TestBlock(
-        Vector2(5, 11),
-        Vector2.all(10),
-      );
-      await game.ensureAddAll([blockA, blockB]);
-      game.update(0);
-      blockB.position.x += 2 * blockA.size.x;
-      game.update(0);
-      expect(blockA.startCounter, 0);
-      expect(blockB.startCounter, 0);
-      expect(blockA.onCollisionCounter, 0);
-      expect(blockB.onCollisionCounter, 0);
-      expect(blockA.endCounter, 0);
-      expect(blockB.endCounter, 0);
-    },
+          final blockA = TestBlock(
+            Vector2.zero(),
+            Vector2.all(10),
+          );
+          final blockB = TestBlock(
+            Vector2(5, 11),
+            Vector2.all(10),
+          );
+          await game.ensureAddAll([blockA, blockB]);
+          game.update(0);
+          blockB.position.x += 2 * blockA.size.x;
+          game.update(0);
+          expect(blockA.startCounter, 0);
+          expect(blockB.startCounter, 0);
+          expect(blockA.onCollisionCounter, 0);
+          expect(blockB.onCollisionCounter, 0);
+          expect(blockA.endCounter, 0);
+          expect(blockB.endCounter, 0);
+        },
     'callbacks are only called once for hitboxes on each other': (game) async {
       final blockA = TestBlock(
         Vector2.zero(),
@@ -299,120 +299,128 @@ void main() {
     },
     'callbacks return the parent of the composite hitbox on collisions':
         (game) async {
-      final size = Vector2.all(10);
-      final hitboxA = TestHitbox();
-      final compositeA = CompositeTestHitbox(size: size, children: [hitboxA]);
-      final blockA = TestBlock(
-        Vector2.zero(),
-        size,
-        children: [compositeA],
-        addTestHitbox: false,
-      );
-      final hitboxB = TestHitbox();
-      final compositeB = CompositeTestHitbox(size: size, children: [hitboxB]);
-      final blockB = TestBlock(
-        Vector2.all(15),
-        size,
-        children: [compositeB],
-        addTestHitbox: false,
-      );
-      await game.ensureAddAll([blockA, blockB]);
+          final size = Vector2.all(10);
+          final hitboxA = TestHitbox();
+          final compositeA = CompositeTestHitbox(
+            size: size,
+            children: [hitboxA],
+          );
+          final blockA = TestBlock(
+            Vector2.zero(),
+            size,
+            children: [compositeA],
+            addTestHitbox: false,
+          );
+          final hitboxB = TestHitbox();
+          final compositeB = CompositeTestHitbox(
+            size: size,
+            children: [hitboxB],
+          );
+          final blockB = TestBlock(
+            Vector2.all(15),
+            size,
+            children: [compositeB],
+            addTestHitbox: false,
+          );
+          await game.ensureAddAll([blockA, blockB]);
 
-      game.update(0);
-      expect(blockA.startCounter, 0);
-      expect(blockB.startCounter, 0);
-      expect(blockA.onCollisionCounter, 0);
-      expect(blockB.onCollisionCounter, 0);
-      expect(blockA.endCounter, 0);
-      expect(blockB.endCounter, 0);
+          game.update(0);
+          expect(blockA.startCounter, 0);
+          expect(blockB.startCounter, 0);
+          expect(blockA.onCollisionCounter, 0);
+          expect(blockB.onCollisionCounter, 0);
+          expect(blockA.endCounter, 0);
+          expect(blockB.endCounter, 0);
 
-      blockB.position = Vector2.all(5);
-      game.update(0);
-      expect(blockA.startCounter, 1);
-      expect(blockB.startCounter, 1);
-      expect(blockA.onCollisionCounter, 1);
-      expect(blockB.onCollisionCounter, 1);
-      expect(blockA.endCounter, 0);
-      expect(blockB.endCounter, 0);
-      expect(blockA.collidingWith(blockB), isTrue);
-      expect(blockB.collidingWith(blockA), isTrue);
+          blockB.position = Vector2.all(5);
+          game.update(0);
+          expect(blockA.startCounter, 1);
+          expect(blockB.startCounter, 1);
+          expect(blockA.onCollisionCounter, 1);
+          expect(blockB.onCollisionCounter, 1);
+          expect(blockA.endCounter, 0);
+          expect(blockB.endCounter, 0);
+          expect(blockA.collidingWith(blockB), isTrue);
+          expect(blockB.collidingWith(blockA), isTrue);
 
-      blockB.position.y += 20;
-      game.update(0);
-      expect(blockA.startCounter, 1);
-      expect(blockB.startCounter, 1);
-      expect(blockA.onCollisionCounter, 1);
-      expect(blockB.onCollisionCounter, 1);
-      expect(blockA.endCounter, 1);
-      expect(blockB.endCounter, 1);
-      expect(blockA.collidingWith(blockB), isFalse);
-      expect(blockB.collidingWith(blockA), isFalse);
-    },
+          blockB.position.y += 20;
+          game.update(0);
+          expect(blockA.startCounter, 1);
+          expect(blockB.startCounter, 1);
+          expect(blockA.onCollisionCounter, 1);
+          expect(blockB.onCollisionCounter, 1);
+          expect(blockA.endCounter, 1);
+          expect(blockB.endCounter, 1);
+          expect(blockA.collidingWith(blockB), isFalse);
+          expect(blockB.collidingWith(blockA), isFalse);
+        },
     'end and start callbacks are only called once for hitboxes sharing a side':
         (game) async {
-      final blockA = TestBlock(
-        Vector2.all(10),
-        Vector2.all(10),
-      );
-      final blockB = TestBlock(
-        Vector2.all(21),
-        Vector2.all(12),
-      );
-      await game.ensureAddAll([blockA, blockB]);
+          final blockA = TestBlock(
+            Vector2.all(10),
+            Vector2.all(10),
+          );
+          final blockB = TestBlock(
+            Vector2.all(21),
+            Vector2.all(12),
+          );
+          await game.ensureAddAll([blockA, blockB]);
 
-      game.update(0);
-      expect(blockA.startCounter, 0);
-      expect(blockB.startCounter, 0);
-      expect(blockA.onCollisionCounter, 0);
-      expect(blockB.onCollisionCounter, 0);
-      expect(blockA.endCounter, 0);
-      expect(blockB.endCounter, 0);
+          game.update(0);
+          expect(blockA.startCounter, 0);
+          expect(blockB.startCounter, 0);
+          expect(blockA.onCollisionCounter, 0);
+          expect(blockB.onCollisionCounter, 0);
+          expect(blockA.endCounter, 0);
+          expect(blockB.endCounter, 0);
 
-      blockB.position = Vector2(10, 14);
-      game.update(0);
-      expect(blockA.startCounter, 1);
-      expect(blockB.startCounter, 1);
-      expect(blockA.onCollisionCounter, 1);
-      expect(blockB.onCollisionCounter, 1);
-      expect(blockA.endCounter, 0);
-      expect(blockB.endCounter, 0);
+          blockB.position = Vector2(10, 14);
+          game.update(0);
+          expect(blockA.startCounter, 1);
+          expect(blockB.startCounter, 1);
+          expect(blockA.onCollisionCounter, 1);
+          expect(blockB.onCollisionCounter, 1);
+          expect(blockA.endCounter, 0);
+          expect(blockB.endCounter, 0);
 
-      game.update(0);
-      expect(blockA.startCounter, 1);
-      expect(blockB.startCounter, 1);
-      expect(blockA.onCollisionCounter, 2);
-      expect(blockB.onCollisionCounter, 2);
-      expect(blockA.endCounter, 0);
-      expect(blockB.endCounter, 0);
+          game.update(0);
+          expect(blockA.startCounter, 1);
+          expect(blockB.startCounter, 1);
+          expect(blockA.onCollisionCounter, 2);
+          expect(blockB.onCollisionCounter, 2);
+          expect(blockA.endCounter, 0);
+          expect(blockB.endCounter, 0);
 
-      game.update(0);
-      expect(blockA.startCounter, 1);
-      expect(blockB.startCounter, 1);
-      expect(blockA.onCollisionCounter, 3);
-      expect(blockB.onCollisionCounter, 3);
-      expect(blockA.endCounter, 0);
-      expect(blockB.endCounter, 0);
+          game.update(0);
+          expect(blockA.startCounter, 1);
+          expect(blockB.startCounter, 1);
+          expect(blockA.onCollisionCounter, 3);
+          expect(blockB.onCollisionCounter, 3);
+          expect(blockA.endCounter, 0);
+          expect(blockB.endCounter, 0);
 
-      blockB.position =
-          blockA.positionOfAnchor(Anchor.topRight) + Vector2(1, 0);
-      game.update(0);
-      expect(blockA.startCounter, 1);
-      expect(blockB.startCounter, 1);
-      expect(blockA.onCollisionCounter, 3);
-      expect(blockB.onCollisionCounter, 3);
-      expect(blockA.endCounter, 1);
-      expect(blockB.endCounter, 1);
-    },
+          blockB.position =
+              blockA.positionOfAnchor(Anchor.topRight) + Vector2(1, 0);
+          game.update(0);
+          expect(blockA.startCounter, 1);
+          expect(blockB.startCounter, 1);
+          expect(blockA.onCollisionCounter, 3);
+          expect(blockB.onCollisionCounter, 3);
+          expect(blockA.endCounter, 1);
+          expect(blockB.endCounter, 1);
+        },
     'component collision callbacks are not called with hitbox '
         'triggersParentCollision option': (game) async {
-      final utilityHitboxA = TestHitbox()..triggersParentCollision = false;
+      final utilityHitboxA = TestHitbox('hitboxA')
+        ..triggersParentCollision = false;
       final blockA = TestBlock(
         Vector2.all(10),
         Vector2.all(10),
       );
       blockA.add(utilityHitboxA);
 
-      final utilityHitboxB = TestHitbox()..triggersParentCollision = false;
+      final utilityHitboxB = TestHitbox('hitboxB')
+        ..triggersParentCollision = false;
       final blockB = TestBlock(
         Vector2.all(15),
         Vector2.all(10),
@@ -514,13 +522,16 @@ void main() {
       final game = collisionSystem as FlameGame;
       final block = TestBlock(Vector2.all(20), Vector2.all(10))
         ..anchor = Anchor.center;
-      await game.ensureAddAll([ScreenHitbox(), block]);
+      final screenHitbox = ScreenHitbox();
+      game.world.addAll([block, screenHitbox]);
+      await game.ready();
+      game.world.update(0);
 
       game.update(0);
       expect(block.startCounter, 0);
       expect(block.onCollisionCounter, 0);
       expect(block.endCounter, 0);
-      block.position.x = game.size.x;
+      block.position.x = game.size.x / 2;
 
       game.update(0);
       expect(block.startCounter, 1);
@@ -532,7 +543,7 @@ void main() {
       expect(block.startCounter, 1);
       expect(block.onCollisionCounter, 1);
       expect(block.endCounter, 1);
-      block.position.y = game.size.y;
+      block.position.y = game.size.y / 2;
 
       game.update(0);
       expect(block.startCounter, 2);
@@ -599,6 +610,45 @@ void main() {
         expect(block.onCollisionCounter, 1);
         expect(block.endCounter, 1);
       }
+    },
+  });
+
+  runCollisionTestRegistry({
+    'parent isColliding is consistent when hitbox is replaced': (game) async {
+      // Regression test for https://github.com/flame-engine/flame/issues/3417
+      // When a hitbox is removed and a new one added to the same parent,
+      // the parent's isColliding should correctly reflect the new collision.
+      final obstacle = TestBlock(
+        Vector2.all(5),
+        Vector2.all(10),
+        type: CollisionType.passive,
+      );
+      final player = TestBlock(
+        Vector2.zero(),
+        Vector2.all(10),
+        addTestHitbox: false,
+      );
+      await game.ensureAddAll([obstacle, player]);
+
+      // Add first hitbox that collides with obstacle.
+      final hitboxA = TestHitbox();
+      player.add(hitboxA);
+      game.update(0);
+
+      expect(player.isColliding, isTrue);
+      expect(player.startCounter, 1);
+
+      // Remove old hitbox and add new one that also collides.
+      player.remove(hitboxA);
+      final hitboxB = TestHitbox();
+      player.add(hitboxB);
+      game.update(0);
+
+      // The parent should still report as colliding since the new hitbox
+      // collides with the obstacle.
+      expect(player.isColliding, isTrue);
+      expect(player.startCounter, 2);
+      expect(player.endCounter, 1);
     },
   });
 

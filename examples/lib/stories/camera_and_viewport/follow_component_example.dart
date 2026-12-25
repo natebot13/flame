@@ -23,26 +23,23 @@ class FollowComponentExample extends FlameGame
     respects the camera transformation.
   ''';
 
-  FollowComponentExample({required this.viewportResolution});
+  FollowComponentExample({required this.viewportResolution})
+    : super(
+        camera: CameraComponent.withFixedResolution(
+          width: viewportResolution.x,
+          height: viewportResolution.y,
+        ),
+      );
 
   late MovableEmber ember;
   final Vector2 viewportResolution;
-  late final CameraComponent cameraComponent;
 
   @override
   Future<void> onLoad() async {
-    final world = World();
-    cameraComponent = CameraComponent.withFixedResolution(
-      width: viewportResolution.x,
-      height: viewportResolution.y,
-      world: world,
-    );
-    addAll([world, cameraComponent]);
-
     world.add(Map());
     world.add(ember = MovableEmber());
-    cameraComponent.setBounds(Map.bounds);
-    cameraComponent.follow(ember, maxSpeed: 250);
+    camera.setBounds(Map.bounds);
+    camera.follow(ember, maxSpeed: 250);
 
     world.addAll(
       List.generate(30, (_) => Rock(Map.generateCoordinates())),
@@ -60,6 +57,8 @@ class MovableEmber extends Ember<FollowComponentExample>
   final Vector2 velocity = Vector2.zero();
   late final TextComponent positionText;
   late final Vector2 textPosition;
+  late final maxPosition = Vector2.all(Map.size - size.x / 2);
+  late final minPosition = -maxPosition;
 
   MovableEmber() : super(priority: 2);
 
@@ -80,6 +79,7 @@ class MovableEmber extends Ember<FollowComponentExample>
     super.update(dt);
     final deltaPosition = velocity * (speed * dt);
     position.add(deltaPosition);
+    position.clamp(minPosition, maxPosition);
     positionText.text = '(${x.toInt()}, ${y.toInt()})';
   }
 
@@ -100,8 +100,11 @@ class MovableEmber extends Ember<FollowComponentExample>
   }
 
   @override
-  bool onKeyEvent(RawKeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
-    final isKeyDown = event is RawKeyDownEvent;
+  bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
+    if (event is KeyRepeatEvent) {
+      return super.onKeyEvent(event, keysPressed);
+    }
+    final isKeyDown = event is KeyDownEvent;
 
     final bool handled;
     if (event.logicalKey == LogicalKeyboardKey.keyA) {
@@ -132,7 +135,7 @@ class MovableEmber extends Ember<FollowComponentExample>
 class Map extends Component {
   static const double size = 1500;
   static const Rect _bounds = Rect.fromLTRB(-size, -size, size, size);
-  static Rectangle bounds = Rectangle.fromLTRB(-size, -size, size, size);
+  static final Rectangle bounds = Rectangle.fromLTRB(-size, -size, size, size);
 
   static final Paint _paintBorder = Paint()
     ..color = Colors.white12
@@ -177,18 +180,18 @@ class Map extends Component {
   }
 }
 
-class Rock extends SpriteComponent with HasGameRef, TapCallbacks {
+class Rock extends SpriteComponent with HasGameReference, TapCallbacks {
   Rock(Vector2 position)
-      : super(
-          position: position,
-          size: Vector2.all(50),
-          priority: 1,
-          anchor: Anchor.center,
-        );
+    : super(
+        position: position,
+        size: Vector2.all(50),
+        priority: 1,
+        anchor: Anchor.center,
+      );
 
   @override
   Future<void> onLoad() async {
-    sprite = await gameRef.loadSprite('nine-box.png');
+    sprite = await game.loadSprite('nine-box.png');
     paint = Paint()..color = Colors.white;
     add(RectangleHitbox());
   }

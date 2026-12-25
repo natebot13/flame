@@ -13,7 +13,7 @@ class HasQuadTreeCollidablesGame extends FlameGame
 class CollisionDetectionWorld extends World with HasCollisionDetection {}
 
 @isTest
-Future<void> testCollisionDetectionGame(
+void testCollisionDetectionGame(
   String testName,
   Future<void> Function(HasCollidablesGame) testBody,
 ) {
@@ -21,7 +21,7 @@ Future<void> testCollisionDetectionGame(
 }
 
 @isTest
-Future<void> testQuadTreeCollisionDetectionGame(
+void testQuadTreeCollisionDetectionGame(
   String testName,
   Future<void> Function(HasCollisionDetection) testBody,
 ) {
@@ -53,8 +53,9 @@ class TestHitbox extends RectangleHitbox {
   int startCounter = 0;
   int onCollisionCounter = 0;
   int endCounter = 0;
+  String? name;
 
-  TestHitbox() {
+  TestHitbox([this.name]) {
     onCollisionCallback = (_, __) {
       onCollisionCounter++;
     };
@@ -64,6 +65,13 @@ class TestHitbox extends RectangleHitbox {
     onCollisionEndCallback = (_) {
       endCounter++;
     };
+  }
+
+  @override
+  String toString() {
+    return name == null
+        ? '_TestHitbox[${identityHashCode(this)}]'
+        : '_TestHitbox[$name]';
   }
 }
 
@@ -102,11 +110,11 @@ class TestBlock extends PositionComponent with CollisionCallbacks {
     super.children,
     this.name,
     bool Function(PositionComponent other)? onComponentTypeCheck,
-  })  : _onComponentTypeCheck = onComponentTypeCheck,
-        super(
-          position: position,
-          size: size,
-        ) {
+  }) : _onComponentTypeCheck = onComponentTypeCheck,
+       super(
+         position: position,
+         size: size,
+       ) {
     children.register<ShapeHitbox>();
     if (addTestHitbox) {
       add(hitbox..collisionType = type);
@@ -118,7 +126,7 @@ class TestBlock extends PositionComponent with CollisionCallbacks {
     return activeCollisions.contains(other);
   }
 
-  bool collidedWithExactly(List<CollisionCallbacks> collidables) {
+  bool collidedWithExactly(List<PositionComponent> collidables) {
     final otherCollidables = collidables.toSet()..remove(this);
     return activeCollisions.containsAll(otherCollidables) &&
         otherCollidables.containsAll(activeCollisions);

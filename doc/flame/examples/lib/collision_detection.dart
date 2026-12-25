@@ -3,7 +3,7 @@ import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
 import 'package:flame/game.dart';
-import 'package:flutter/material.dart' hide Image, Draggable;
+import 'package:flutter/material.dart' hide Image;
 
 class CollisionDetectionGame extends FlameGame with HasCollisionDetection {
   @override
@@ -36,11 +36,11 @@ class RectangleCollidable extends PositionComponent with CollisionCallbacks {
   late ShapeHitbox hitbox;
 
   RectangleCollidable(Vector2 position)
-      : super(
-          position: position,
-          size: Vector2.all(50),
-          anchor: Anchor.center,
-        );
+    : super(
+        position: position,
+        size: Vector2.all(50),
+        anchor: Anchor.center,
+      );
 
   @override
   Future<void> onLoad() async {

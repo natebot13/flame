@@ -12,36 +12,36 @@ void main() {
 class TiledGame extends FlameGame {
   late TiledComponent mapComponent;
 
-  final world = World();
-  late final CameraComponent cameraComponent;
+  TiledGame()
+    : super(
+        camera: CameraComponent.withFixedResolution(
+          width: 16 * 28,
+          height: 16 * 14,
+        ),
+      );
 
   @override
   Future<void> onLoad() async {
-    cameraComponent = CameraComponent.withFixedResolution(
-      world: world,
-      width: 16 * 28,
-      height: 16 * 14,
-    );
-    cameraComponent.viewfinder.zoom = 0.5;
-    cameraComponent.viewfinder.anchor = Anchor.topLeft;
-    cameraComponent.viewfinder.add(
-      MoveToEffect(
-        Vector2(1000, 0),
-        EffectController(
-          duration: 10,
-          alternate: true,
-          infinite: true,
+    camera.viewfinder
+      ..zoom = 0.5
+      ..anchor = Anchor.topLeft
+      ..add(
+        MoveToEffect(
+          Vector2(1000, 0),
+          EffectController(
+            duration: 10,
+            alternate: true,
+            infinite: true,
+          ),
         ),
-      ),
-    );
-
-    addAll([cameraComponent, world]);
+      );
 
     mapComponent = await TiledComponent.load('map.tmx', Vector2.all(16));
     world.add(mapComponent);
 
-    final objectGroup =
-        mapComponent.tileMap.getLayer<ObjectGroup>('AnimatedCoins');
+    final objectGroup = mapComponent.tileMap.getLayer<ObjectGroup>(
+      'AnimatedCoins',
+    );
     final coins = await Flame.images.load('coins.png');
 
     // We are 100% sure that an object layer named `AnimatedCoins`
@@ -55,7 +55,7 @@ class TiledGame extends FlameGame {
             coins,
             SpriteAnimationData.sequenced(
               amount: 8,
-              stepTime: .15,
+              stepTime: 0.15,
               textureSize: Vector2.all(20),
             ),
           ),

@@ -1,4 +1,5 @@
 name: rogue_shooter
+resolution: workspace
 description: A simple game benchmarking the collision detection performance.
 homepage: https://github.com/flame-engine/flame/tree/main/examples/games/rogue_shooter
 publish_to: 'none'
@@ -6,16 +7,16 @@ publish_to: 'none'
 version: 0.1.0
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
-  flutter: ">=3.3.0"
+  sdk: ">=3.11.0 <4.0.0"
+  flutter: ">=3.41.0"
 
 dependencies:
-  flame: ^1.8.1
+  flame: ^1.38.0
   flutter:
     sdk: flutter
 
 dev_dependencies:
-  flame_lint: ^1.0.0
+  flame_lint: ^1.4.3
 
 flutter:
   assets:

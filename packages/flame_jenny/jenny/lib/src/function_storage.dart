@@ -24,6 +24,7 @@ import 'package:meta/meta.dart';
 ///   argument is present, then it will be passed automatically. For example,
 ///   if you have a function `fn(YarnProject, int)`, then it can be invoked
 ///   from the yarn script simply as `fn(1)`.
+/// - the name does not match any of the built-in functions
 ///
 /// The functions must be added to the YarnProject before parsing the yarn
 /// scripts, since the parser would throw an error if it sees a function which
@@ -58,8 +59,10 @@ class FunctionStorage {
   /// Registers a two-argument function [fn] with the given [name].
   void addFunction2<T0, T1, T2>(String name, T0 Function(T1, T2) fn) {
     _checkName(name);
-    _functions[name] =
-        Udf(name, T0, [T1, T2], (args) => fn(args[0] as T1, args[1] as T2));
+    _functions[name] = Udf(name, T0, [
+      T1,
+      T2,
+    ], (args) => fn(args[0] as T1, args[1] as T2));
   }
 
   /// Registers a three-argument function [fn] with the given [name].
@@ -88,7 +91,7 @@ class FunctionStorage {
   }
 
   /// Returns a builder capable of creating function expressions. This method
-  /// is used by <parse.dart>.
+  /// is used by parse.dart.
   @internal
   FunctionBuilder? builderForFunction(String name) {
     if (!hasFunction(name)) {
@@ -98,16 +101,12 @@ class FunctionStorage {
     return (List<FunctionArgument> args, YarnProject yarn, ErrorFn errorFn) {
       final arguments = function.checkAndUnpackArguments(args, errorFn);
       function.useYarnProject(yarn);
-      switch (function.returnType) {
-        case ExpressionType.boolean:
-          return BooleanUserDefinedFn(function, arguments);
-        case ExpressionType.numeric:
-          return NumericUserDefinedFn(function, arguments);
-        case ExpressionType.string:
-          return StringUserDefinedFn(function, arguments);
-        default:
-          throw AssertionError('Bad return type'); // coverage:ignore-line
-      }
+      return switch (function.returnType) {
+        ExpressionType.boolean => BooleanUserDefinedFn(function, arguments),
+        ExpressionType.numeric => NumericUserDefinedFn(function, arguments),
+        ExpressionType.string => StringUserDefinedFn(function, arguments),
+        _ => throw AssertionError('Bad return type'), // coverage:ignore-line
+      };
     };
   }
 
@@ -124,6 +123,16 @@ class FunctionStorage {
     );
   }
 
+  /// Clear all functions from storage.
+  void clear() {
+    _functions.clear();
+  }
+
+  /// Remove a function by [name].
+  void remove(String name) {
+    _functions.remove(name);
+  }
+
   /// Regular expression that matches a valid identifier.
   static final _rxId = RegExp(r'^[a-zA-Z_]\w*$');
 }
@@ -135,10 +144,10 @@ class FunctionStorage {
 @internal
 class Udf {
   Udf(this.name, Type returnType, List<Type> types, this._wrappedFn)
-      : _returnType = _convertReturnType(returnType),
-        _argumentTypes = _convertArgumentTypes(types),
-        _nOptionalArguments = _countOptionalArguments(types),
-        _preparedArguments = List<dynamic>.filled(types.length, null);
+    : _returnType = _convertReturnType(returnType),
+      _argumentTypes = _convertArgumentTypes(types),
+      _nOptionalArguments = _countOptionalArguments(types),
+      _preparedArguments = List<dynamic>.filled(types.length, null);
 
   final String name;
   final ExpressionType _returnType;
@@ -182,7 +191,8 @@ class Udf {
     for (var i = 0; i < args.length; i++) {
       final argType = args[i].expression.type;
       final expectedType = _argumentTypes[i + i0];
-      final typesAreCompatible = false ||
+      final typesAreCompatible =
+          false ||
           (argType == ExpressionType.boolean &&
               expectedType == _Type.boolean) ||
           (argType == ExpressionType.numeric &&
@@ -274,7 +284,8 @@ class Udf {
   static int _countOptionalArguments(List<Type> types) {
     var nOptionalArguments = 0;
     for (final type in types) {
-      final isOptional = false ||
+      final isOptional =
+          false ||
           (type == _maybeInt) ||
           (type == _maybeBool) ||
           (type == _maybeDouble) ||

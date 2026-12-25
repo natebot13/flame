@@ -1,14 +1,16 @@
-// ignore_for_file: deprecated_member_use_from_same_package
-
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
+import 'package:flame/input.dart';
 import 'package:flame/src/components/core/component_tree_root.dart';
+import 'package:flame/src/devtools/dev_tools_service.dart';
 import 'package:flame/src/effects/provider_interfaces.dart';
-import 'package:flame/src/game/camera/camera.dart';
-import 'package:flame/src/game/camera/camera_wrapper.dart';
 import 'package:flame/src/game/game.dart';
-import 'package:flame/src/game/projector.dart';
+import 'package:flutter/foundation.dart';
+// TODO(spydon): Remove this import when flutter version is updated to 3.35.0
+// ignore: unnecessary_import
 import 'package:meta/meta.dart';
 
 /// This is a more complete and opinionated implementation of [Game].
@@ -18,72 +20,128 @@ import 'package:meta/meta.dart';
 ///
 /// This is the recommended base class to use for most games made with Flame.
 /// It is based on the Flame Component System (also known as FCS).
-class FlameGame extends ComponentTreeRoot
+///
+/// The type parameter [W] allows you to specify a custom [World] subclass so
+/// that the [world] getter returns your specific type without casting. For
+/// example:
+///
+/// ```dart
+/// class MyWorld extends World {
+///   int score = 0;
+/// }
+///
+/// class MyGame extends FlameGame<MyWorld> {
+///   MyGame() : super(world: MyWorld());
+/// }
+/// ```
+///
+/// When [W] is specified, a matching world instance **must** be passed to the
+/// constructor; otherwise, a runtime assertion error is thrown.
+class FlameGame<W extends World> extends ComponentTreeRoot
     with Game
-    implements ReadonlySizeProvider {
+    implements ReadOnlySizeProvider {
   FlameGame({
     super.children,
-    Camera? camera,
-  }) {
+    W? world,
+    CameraComponent? camera,
+  }) : assert(
+         world != null || W == World,
+         'The generics type $W does not conform to the type of '
+         '${world?.runtimeType ?? 'World'}.',
+       ),
+       _world = world ?? World() as W,
+       _camera = camera ?? CameraComponent() {
     assert(
       Component.staticGameInstance == null,
       '$this instantiated, while another game ${Component.staticGameInstance} '
       'declares itself to be a singleton',
     );
-    _cameraWrapper = CameraWrapper(camera ?? Camera(), children);
+
+    if (kDebugMode) {
+      DevToolsService.initWithGame(this);
+    }
+
+    _camera.world = _world;
+    add(_camera);
+    add(_world);
   }
 
-  late final CameraWrapper _cameraWrapper;
+  /// The [World] that the [camera] is rendering.
+  /// Inside of this world is where most of your components should be added.
+  ///
+  /// You don't have to add the world to the tree after setting it here, it is
+  /// done automatically.
+  W get world => _world;
+  set world(W newWorld) {
+    if (newWorld == _world) {
+      return;
+    }
+    _world.removeFromParent();
+    camera.world = newWorld;
+    _world = newWorld;
+    if (_world.parent == null) {
+      add(_world);
+    }
+  }
+
+  W _world;
+
+  /// The component that is responsible for rendering your [world].
+  ///
+  /// In this component you can set different viewports, viewfinders, follow
+  /// components, set bounds for where the camera can move etc.
+  ///
+  /// You don't have to add the CameraComponent to the tree after setting it
+  /// here, it is done automatically.
+  ///
+  /// When setting the camera, if it doesn't already have a world it will be
+  /// set to match the game's world.
+  CameraComponent get camera => _camera;
+  set camera(CameraComponent newCameraComponent) {
+    _camera.removeFromParent();
+    _camera = newCameraComponent;
+    if (_camera.parent == null) {
+      add(_camera);
+    }
+    _camera.world ??= world;
+  }
+
+  CameraComponent _camera;
 
   @internal
   late final List<ComponentsNotifier> notifiers = [];
 
-  /// The camera translates the coordinate space after the viewport is applied.
-  @Deprecated('''
-    In the future (maybe as early as v1.9.0) this camera will be removed,
-    please use the CameraComponent instead.
-    
-    This is the simplest way of using the CameraComponent:
-    1. Add variables for a CameraComponent and a World to your game class
-    
-       final world = World();
-       late final CameraComponent cameraComponent;
-    
-    2. In your `onLoad` method, initialize the cameraComponent and add the world
-       to it.
-       
-       @override
-       void onLoad() {
-         cameraComponent = CameraComponent(world: world);
-         addAll([cameraComponent, world]);
-       }
-       
-    3. Instead of adding the root components directly to your game with `add`,
-       add them to the world.
-       
-       world.add(yourComponent);
-    
-    4. (Optional) If you want to add a HUD component, instead of using
-       PositionType, add the component as a child of the viewport.
-       
-       cameraComponent.viewport.add(yourHudComponent);
-    ''')
-  Camera get camera => _cameraWrapper.camera;
-
   /// This is overwritten to consider the viewport transformation.
   ///
   /// Which means that this is the logical size of the game screen area as
-  /// exposed to the canvas after viewport transformations and camera zooming.
+  /// exposed to the canvas after viewport transformations.
   ///
   /// This does not match the Flutter widget size; for that see [canvasSize].
   @override
-  Vector2 get size => camera.gameSize;
+  Vector2 get size => camera.viewport.virtualSize;
+
+  @override
+  @internal
+  FutureOr<void> load() async {
+    await super.load();
+    setLoaded();
+  }
 
   @override
   @internal
   void mount() {
     super.mount();
+    if (_pausedBecauseBackgrounded) {
+      resumeEngine();
+    }
     setMounted();
+  }
+
+  @override
+  @internal
+  void finalizeRemoval() {
+    super.finalizeRemoval();
+    setRemoved();
   }
 
   /// This implementation of render renders each component, making sure the
@@ -103,8 +161,12 @@ class FlameGame extends ComponentTreeRoot
 
   @override
   void renderTree(Canvas canvas) {
-    // Don't call super.renderTree, since the tree is rendered by the camera
-    _cameraWrapper.render(canvas);
+    if (parent != null) {
+      render(canvas);
+    }
+    for (final component in children) {
+      component.renderTree(canvas);
+    }
   }
 
   @override
@@ -113,7 +175,6 @@ class FlameGame extends ComponentTreeRoot
     if (parent == null) {
       updateTree(dt);
     }
-    _cameraWrapper.update(dt);
   }
 
   @override
@@ -122,8 +183,9 @@ class FlameGame extends ComponentTreeRoot
     if (parent != null) {
       update(dt);
     }
-    children.forEach((c) => c.updateTree(dt));
-    processRebalanceEvents();
+    for (final component in children) {
+      component.updateTree(dt);
+    }
   }
 
   /// This passes the new size along to every component in the tree via their
@@ -134,18 +196,22 @@ class FlameGame extends ComponentTreeRoot
   /// components and other methods.
   /// You can override it further to add more custom behavior, but you should
   /// seriously consider calling the super implementation as well.
-  /// This implementation also uses the current [camera] in order to transform
-  /// the coordinate system appropriately.
   @override
   @mustCallSuper
   void onGameResize(Vector2 size) {
-    camera.handleResize(size);
     super.onGameResize(size);
+    // This work-around is needed since the camera has the highest priority and
+    // [size] uses [viewport.virtualSize], so the viewport needs to be updated
+    // first since users will be using `game.size` in their [onGameResize]
+    // methods.
+    camera.viewport.onGameResize(size);
     // [onGameResize] is declared both in [Component] and in [Game]. Since
     // there is no way to explicitly call the [Component]'s implementation,
     // we propagate the event to [FlameGame]'s children manually.
     handleResize(size);
-    children.forEach((child) => child.onParentResize(size));
+    for (final child in children) {
+      child.onParentResize(size);
+    }
   }
 
   /// Ensure that all pending tree operations finish.
@@ -170,8 +236,42 @@ class FlameGame extends ComponentTreeRoot
 
   /// Whether a point is within the boundaries of the visible part of the game.
   @override
-  bool containsLocalPoint(Vector2 p) {
-    return p.x >= 0 && p.y >= 0 && p.x < size.x && p.y < size.y;
+  bool containsLocalPoint(Vector2 point) {
+    return point.x >= 0 &&
+        point.y >= 0 &&
+        point.x < canvasSize.x &&
+        point.y < canvasSize.y;
+  }
+
+  @override
+  bool containsEventHandlerAt(Vector2 position) {
+    // Deprecated game-level detector mixins handle events for the entire
+    // game surface, so any in-bounds point is a hit.
+    // ignore: deprecated_member_use_from_same_package
+    if (this is TapDetector ||
+        this is SecondaryTapDetector ||
+        this is TertiaryTapDetector ||
+        this is DoubleTapDetector ||
+        this is LongPressDetector ||
+        this is VerticalDragDetector ||
+        this is HorizontalDragDetector ||
+        this is ForcePressDetector ||
+        this is PanDetector ||
+        this is ScaleDetector ||
+        this is MultiTapListener ||
+        this is MultiTouchDragDetector) {
+      return true;
+    }
+    for (final component in super.componentsAtPoint(position)) {
+      if (component is TapCallbacks ||
+          component is DragCallbacks ||
+          component is DoubleTapCallbacks ||
+          component is ScaleCallbacks ||
+          component is SecondaryTapCallbacks) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Returns the current time in seconds with microseconds precision.
@@ -182,13 +282,7 @@ class FlameGame extends ComponentTreeRoot
         Duration.microsecondsPerSecond;
   }
 
-  @override
-  Projector get viewportProjector => camera.viewport;
-
-  @override
-  Projector get projector => camera.combinedProjector;
-
-  /// Returns a [ComponentsNotifier] for the given type [T].
+  /// Returns a [ComponentsNotifier] for the given type [W].
   ///
   /// This method handles duplications, so there will never be
   /// more than one [ComponentsNotifier] for a given type, meaning
@@ -216,5 +310,71 @@ class FlameGame extends ComponentTreeRoot
         callback(notifier);
       }
     }
+  }
+
+  /// Whether the game should pause when the app is backgrounded.
+  ///
+  /// On the latest Flutter stable at the time of writing (3.13),
+  /// this is only working on Android and iOS.
+  ///
+  /// Defaults to true.
+  bool pauseWhenBackgrounded = true;
+  bool _pausedBecauseBackgrounded = false;
+
+  @visibleForTesting
+  bool get isPausedOnBackground => _pausedBecauseBackgrounded;
+
+  @override
+  @mustCallSuper
+  void lifecycleStateChange(AppLifecycleState state) {
+    super.lifecycleStateChange(state);
+    switch (state) {
+      case AppLifecycleState.resumed:
+      case AppLifecycleState.inactive:
+        if (_pausedBecauseBackgrounded) {
+          resumeEngine();
+        }
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        if (pauseWhenBackgrounded && !paused) {
+          pauseEngine();
+          _pausedBecauseBackgrounded = true;
+        }
+    }
+  }
+
+  @override
+  void pauseEngine() {
+    _pausedBecauseBackgrounded = false;
+    super.pauseEngine();
+  }
+
+  @override
+  void resumeEngine() {
+    _pausedBecauseBackgrounded = false;
+    super.resumeEngine();
+  }
+
+  @override
+  @mustCallSuper
+  void onHotReload() {
+    super.onHotReload();
+    handleHotReload();
+  }
+
+  /// Removes all children from the game and clears all caches.
+  ///
+  /// This will call [onRemove] on all components in the tree, clear
+  /// the [images] and [assets] caches, and process all pending
+  /// lifecycle events.
+  ///
+  /// After calling this method, the game is in a clean state with no
+  /// components or cached resources.
+  void dispose() {
+    removeAll(children);
+    processLifecycleEvents();
+    images.clearCache();
+    assets.clearCache();
   }
 }

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
 import 'package:flame/game.dart';
+import 'package:flame/geometry.dart';
 
 class SequenceEffectExample extends FlameGame {
   static const String description = '''
@@ -14,7 +15,6 @@ class SequenceEffectExample extends FlameGame {
 
   @override
   Future<void> onLoad() async {
-    const tau = Transform2D.tau;
     EffectController duration(double x) => EffectController(duration: x);
     add(
       Player()
@@ -38,17 +38,17 @@ class SequenceEffectExample extends FlameGame {
 
 class Player extends PositionComponent {
   Player()
-      : path = Path()
-          ..lineTo(40, 20)
-          ..lineTo(0, 40)
-          ..quadraticBezierTo(8, 20, 0, 0)
-          ..close(),
-        bodyPaint = Paint()..color = const Color(0x887F99B3),
-        borderPaint = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..color = const Color(0xFFFFFD9A),
-        super(anchor: Anchor.center, size: Vector2(40, 40));
+    : path = Path()
+        ..lineTo(40, 20)
+        ..lineTo(0, 40)
+        ..quadraticBezierTo(8, 20, 0, 0)
+        ..close(),
+      bodyPaint = Paint()..color = const Color(0x887F99B3),
+      borderPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = const Color(0xFFFFFD9A),
+      super(anchor: Anchor.center, size: Vector2(40, 40));
 
   final Path path;
   final Paint borderPaint;

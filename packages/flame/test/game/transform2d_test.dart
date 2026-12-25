@@ -1,10 +1,54 @@
 import 'dart:math' as math;
 
+// TODO(spydon): Remove this import once Flutter 3.35.0 is the minimum version.
+// ignore: unnecessary_import
+import 'package:flame/extensions.dart';
+import 'package:flame/geometry.dart';
 import 'package:flame/src/game/transform2d.dart';
+import 'package:flame_test/flame_test.dart';
 import 'package:test/test.dart';
-import 'package:vector_math/vector_math_64.dart';
+// ignore: unnecessary_import
+import 'package:vector_math/vector_math.dart';
 
 void main() {
+  // Implementation of statistical error propagation based on
+  // Tellinghuisen, J. (2001). Statistical Error Propagation.
+  // https://pubs.acs.org/doi/10.1021/jp003484u
+  // Note: this function is only applicable to the globalToLocal 2D transform
+  // round trip.
+  double transform2dRoundTripUncertainty(
+    Transform2D transform,
+    Vector2 point,
+  ) {
+    final m = transform.transformMatrix.storage;
+    final det = m[0] * m[5] - m[1] * m[4];
+
+    // Float32 machine epsilon: Vector2 and Matrix4 both use Float32List.
+    const epsilon = 1 / (1 << 23);
+
+    final matrixNorm = math.sqrt(
+      m[0] * m[0] + m[1] * m[1] + m[4] * m[4] + m[5] * m[5],
+    );
+
+    final double invDetAbs;
+    if (det.abs() > 1e-10) {
+      invDetAbs = 1.0 / det.abs();
+    } else {
+      invDetAbs = 1e6;
+    }
+
+    // The dominant error is float32 rounding of the intermediate global
+    // Vector2 produced by localToGlobal. A rounding error of ~epsilon*globalMag
+    // is then amplified by the inverse transform's factor matrixNorm/|det|.
+    // This bound uses the actual intermediate magnitude (not just the local
+    // point), which matters when translation is large relative to scale.
+    final globalX = m[0] * point.x + m[4] * point.y + m[12];
+    final globalY = m[1] * point.x + m[5] * point.y + m[13];
+    final globalMagnitude = math.max(globalX.abs(), globalY.abs());
+
+    return 3 * epsilon * globalMagnitude * matrixNorm * invDetAbs + epsilon;
+  }
+
   group('Transform2D', () {
     test('basic construction', () {
       final t = Transform2D()
@@ -43,8 +87,8 @@ void main() {
       expect(notified, 3);
 
       t.position.setFrom(Vector2(7, 2.2));
-      expect(t.x, 7);
-      expect(t.y, 2.2);
+      expect(t.x, closeTo(7, toleranceFloat32(7)));
+      expect(t.y, closeTo(2.2, toleranceFloat32(2.2)));
       expect(notified, 4);
 
       t.position.setZero();
@@ -90,7 +134,6 @@ void main() {
     });
 
     test('angle', () {
-      const tau = Transform2D.tau;
       final t = Transform2D();
       t.angle = tau / 6;
       expect(t.angleDegrees, closeTo(60, 1e-10));
@@ -144,8 +187,7 @@ void main() {
       expect(t.localToGlobal(one), Vector2(1, 1));
     });
 
-    test('random', () {
-      final rnd = math.Random();
+    testRandom('random', (math.Random rnd) {
       for (var i = 0; i < 20; i++) {
         final translation = Vector2(
           rnd.nextDouble() * 10,
@@ -166,23 +208,40 @@ void main() {
           ..scale = scale
           ..offset = offset;
         final matrix4 = Matrix4.identity()
-          ..translate(translation.x, translation.y)
+          ..translateByDouble(translation.x, translation.y, 0.0, 1.0)
           ..rotateZ(rotation)
-          ..scale(scale.x, scale.y, 1)
-          ..translate(offset.x, offset.y);
+          ..scaleByDouble(scale.x, scale.y, 1.0, 1.0)
+          ..translateByDouble(offset.x, offset.y, 0.0, 1.0);
+
         for (var k = 0; k < 16; k++) {
           expect(
             transform2d.transformMatrix.storage[k],
-            closeTo(matrix4.storage[k], 1e-10),
+            closeTo(
+              matrix4.storage[k],
+              toleranceVector2Float32(translation) +
+                  toleranceFloat32(rotation) +
+                  toleranceVector2Float32(scale) +
+                  toleranceVector2Float32(offset),
+            ),
           );
         }
-        // Check that converting between local and global is round-trippable
-        final point1 =
-            Vector2((rnd.nextDouble() - 0.5) * 5, (rnd.nextDouble() - 0.5) * 5);
-        final point2 =
-            transform2d.globalToLocal(transform2d.localToGlobal(point1));
-        expect(point1.x, closeTo(point2.x, 1e-10));
-        expect(point1.y, closeTo(point2.y, 1e-10));
+        // Check round-trip conversion between local and global
+        final point1 = Vector2(
+          (rnd.nextDouble() - 0.5) * 5,
+          (rnd.nextDouble() - 0.5) * 5,
+        );
+        final point2 = transform2d.globalToLocal(
+          transform2d.localToGlobal(point1),
+        );
+
+        final tolerance = transform2dRoundTripUncertainty(transform2d, point1);
+        expect(
+          point1,
+          closeToVector(
+            point2,
+            tolerance,
+          ),
+        );
       }
     });
 
@@ -194,12 +253,67 @@ void main() {
       expect(t.globalToLocal(point), Vector2(0, 0));
 
       t.angleDegrees = 60;
-      expect(t.localToGlobal(point).x, closeTo(1 / 2, 1e-10));
-      expect(t.localToGlobal(point).y, closeTo(math.sqrt(3) / 2, 1e-10));
+      expect(t.localToGlobal(point).x, closeTo(1 / 2, toleranceFloat32(1 / 2)));
+      expect(
+        t.localToGlobal(point).y,
+        closeTo(math.sqrt(3) / 2, toleranceFloat32(math.sqrt(3) / 2)),
+      );
       expect(t.globalToLocal(point), Vector2(0, 0));
 
       t.scale = Vector2(0, 1);
       expect(t.globalToLocal(point), Vector2(0, 0));
+    });
+
+    group('transformMatrix setter', () {
+      test('setting transformMatrix updates properties', () {
+        final transform = Transform2D();
+        final matrix = Matrix4.identity()
+          ..translateByDouble(10.0, 20.0, 0.0, 1.0)
+          ..rotateZ(0.5)
+          ..scaleByDouble(2.0, 3.0, 1.0, 1.0);
+
+        transform.transformMatrix = matrix;
+
+        expect(transform.position.x, closeTo(10.0, 1e-7));
+        expect(transform.position.y, closeTo(20.0, 1e-7));
+        expect(transform.angle, closeTo(0.5, 1e-7));
+        expect(transform.scale.x, closeTo(2.0, 1e-7));
+        expect(transform.scale.y, closeTo(3.0, 1e-7));
+        expect(transform.offset.x, 0.0);
+        expect(transform.offset.y, 0.0);
+      });
+
+      test('setting transformMatrix with offset', () {
+        final transform = Transform2D();
+        transform.offset = Vector2(5, 5);
+
+        // Matrix that corresponds to:
+        // translate(10, 20) -> rotateZ(0) -> scale(1, 1) -> translate(5, 5)
+        // which is effectively translate(15, 25)
+        final matrix = Matrix4.identity()
+          ..translateByDouble(15.0, 25.0, 0.0, 1.0);
+
+        transform.transformMatrix = matrix;
+
+        // If we preserve offset(5, 5), then position should be (10, 20)
+        expect(transform.offset, Vector2(5, 5));
+        expect(transform.position.x, closeTo(10.0, 1e-7));
+        expect(transform.position.y, closeTo(20.0, 1e-7));
+        expect(transform.angle, closeTo(0.0, 1e-7));
+        expect(transform.scale.x, closeTo(1.0, 1e-7));
+        expect(transform.scale.y, closeTo(1.0, 1e-7));
+      });
+
+      test('setting transformMatrix triggers notification only once', () {
+        final transform = Transform2D();
+        var notifications = 0;
+        transform.addListener(() => notifications++);
+
+        transform.transformMatrix = Matrix4.identity()
+          ..translateByDouble(10.0, 10.0, 0.0, 1.0);
+
+        expect(notifications, 1);
+      });
     });
   });
 }

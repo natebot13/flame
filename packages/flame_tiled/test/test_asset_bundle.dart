@@ -14,21 +14,33 @@ class TestAssetBundle extends CachingAssetBundle {
 
   @override
   Future<ByteData> load(String key) async {
-    final pattern = RegExp(r'assets/images/(\.\./)*');
-    final split = key.split('/');
-    final imgName = split.isNotEmpty ? key.replaceFirst(pattern, '') : key;
+    late String imgName;
+    late String fileName;
+    if (key.contains('..')) {
+      final parts = key.split('/');
 
-    final toLoadName = key.replaceFirst(pattern, '');
-    final fileName = 'test/assets/$toLoadName';
+      final index = parts.indexOf('..');
+
+      imgName = parts.sublist(index + 1).join('/');
+
+      fileName = key.replaceFirst('assets/images/', 'test/assets/');
+    } else {
+      final pattern = RegExp(r'assets/images/(\.\./)*');
+      final split = key.split('/');
+      imgName = split.isNotEmpty ? key.replaceFirst(pattern, '') : key;
+
+      final toLoadName = key.replaceFirst(pattern, '');
+      fileName = 'test/assets/$toLoadName';
+    }
 
     if (!imageNames.contains(imgName)) {
       throw StateError(
         'No $fileName found in the TestAssetBundle. Did you forget to add it?',
       );
     }
-    return File(fileName)
-        .readAsBytes()
-        .then((bytes) => ByteData.view(Uint8List.fromList(bytes).buffer));
+    return File(fileName).readAsBytes().then(
+      (bytes) => ByteData.view(Uint8List.fromList(bytes).buffer),
+    );
   }
 
   @override

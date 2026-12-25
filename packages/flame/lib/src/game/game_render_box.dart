@@ -1,3 +1,4 @@
+import 'package:flame/extensions.dart';
 import 'package:flame/game.dart';
 import 'package:flame/src/game/game_loop.dart';
 import 'package:flutter/rendering.dart';
@@ -11,15 +12,22 @@ class RenderGameWidget extends LeafRenderObjectWidget {
   const RenderGameWidget({
     required this.game,
     required this.addRepaintBoundary,
+    required this.behavior,
     super.key,
   });
 
   final Game game;
   final bool addRepaintBoundary;
+  final HitTestBehavior behavior;
 
   @override
   RenderBox createRenderObject(BuildContext context) {
-    return GameRenderBox(game, context, isRepaintBoundary: addRepaintBoundary);
+    return GameRenderBox(
+      game,
+      context,
+      isRepaintBoundary: addRepaintBoundary,
+      behavior: behavior,
+    );
   }
 
   @override
@@ -27,7 +35,8 @@ class RenderGameWidget extends LeafRenderObjectWidget {
     renderObject
       ..game = game
       ..buildContext = context
-      ..isRepaintBoundary = addRepaintBoundary;
+      ..isRepaintBoundary = addRepaintBoundary
+      ..behavior = behavior;
   }
 }
 
@@ -36,6 +45,7 @@ class GameRenderBox extends RenderBox with WidgetsBindingObserver {
     this._game,
     this.buildContext, {
     required bool isRepaintBoundary,
+    this.behavior = HitTestBehavior.opaque,
   }) : _isRepaintBoundary = isRepaintBoundary;
 
   GameLoop? gameLoop;
@@ -75,6 +85,8 @@ class GameRenderBox extends RenderBox with WidgetsBindingObserver {
 
   @override
   bool get isRepaintBoundary => _isRepaintBoundary;
+
+  HitTestBehavior behavior;
 
   @override
   bool get sizedByParent => true;
@@ -123,6 +135,14 @@ class GameRenderBox extends RenderBox with WidgetsBindingObserver {
   }
 
   @override
+  bool hitTestSelf(Offset position) {
+    if (behavior == HitTestBehavior.opaque) {
+      return true;
+    }
+    return game.containsEventHandlerAt(position.toVector2());
+  }
+
+  @override
   void paint(PaintingContext context, Offset offset) {
     context.canvas.save();
     context.canvas.translate(offset.dx, offset.dy);
@@ -131,11 +151,11 @@ class GameRenderBox extends RenderBox with WidgetsBindingObserver {
   }
 
   void _bindLifecycleListener() {
-    _ambiguate(WidgetsBinding.instance)!.addObserver(this);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   void _unbindLifecycleListener() {
-    _ambiguate(WidgetsBinding.instance)!.removeObserver(this);
+    WidgetsBinding.instance.removeObserver(this);
   }
 
   @override
@@ -143,13 +163,3 @@ class GameRenderBox extends RenderBox with WidgetsBindingObserver {
     game.lifecycleStateChange(state);
   }
 }
-
-/// This allows a value of type T or T?
-/// to be treated as a value of type T?.
-///
-/// We use this so that APIs that have become
-/// non-nullable can still be used with `!` and `?`
-/// to support older versions of the API as well.
-///
-/// See more: https://docs.flutter.dev/development/tools/sdk/release-notes/release-notes-3.0.0
-T? _ambiguate<T>(T? value) => value;

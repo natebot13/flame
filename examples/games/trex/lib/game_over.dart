@@ -20,13 +20,13 @@ class GameOverPanel extends Component {
   }
 }
 
-class GameOverText extends SpriteComponent with HasGameRef<TRexGame> {
+class GameOverText extends SpriteComponent with HasGameReference<TRexGame> {
   GameOverText() : super(size: Vector2(382, 25), anchor: Anchor.center);
 
   @override
   Future<void> onLoad() async {
     sprite = Sprite(
-      gameRef.spriteImage,
+      game.spriteImage,
       srcPosition: Vector2(955.0, 26.0),
       srcSize: size,
     );
@@ -36,17 +36,17 @@ class GameOverText extends SpriteComponent with HasGameRef<TRexGame> {
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
     x = size.x / 2;
-    y = size.y * .25;
+    y = size.y * 0.25;
   }
 }
 
-class GameOverRestart extends SpriteComponent with HasGameRef<TRexGame> {
+class GameOverRestart extends SpriteComponent with HasGameReference<TRexGame> {
   GameOverRestart() : super(size: Vector2(72, 64), anchor: Anchor.center);
 
   @override
   Future<void> onLoad() async {
     sprite = Sprite(
-      gameRef.spriteImage,
+      game.spriteImage,
       srcPosition: Vector2.all(2.0),
       srcSize: size,
     );
@@ -56,6 +56,6 @@ class GameOverRestart extends SpriteComponent with HasGameRef<TRexGame> {
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
     x = size.x / 2;
-    y = size.y * .75;
+    y = size.y * 0.75;
   }
 }

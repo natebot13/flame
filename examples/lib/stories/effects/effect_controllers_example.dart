@@ -20,74 +20,75 @@ class EffectControllersExample extends FlameGame {
     delayed.
   ''';
 
-  final world = World();
-  late final CameraComponent cameraComponent;
+  EffectControllersExample()
+    : super(
+        camera: CameraComponent.withFixedResolution(
+          width: 400,
+          height: 600,
+        ),
+        world: _EffectControllerWorld(),
+      );
+}
 
+class _EffectControllerWorld extends World {
   @override
   void onLoad() {
-    cameraComponent = CameraComponent.withFixedResolution(
-      world: world,
-      width: 400,
-      height: 600,
-    );
-    addAll([world, cameraComponent]);
-
-    world.add(
+    add(
       RectangleComponent.square(
         position: Vector2(-140, 0),
         size: 20,
       )..add(
-          MoveEffect.by(
-            Vector2(0, 20),
-            InfiniteEffectController(ZigzagEffectController(period: 1)),
-          ),
+        MoveEffect.by(
+          Vector2(0, 20),
+          InfiniteEffectController(ZigzagEffectController(period: 1)),
         ),
+      ),
     );
-    world.add(
+    add(
       RectangleComponent.square(
         position: Vector2(-50, 0),
         size: 20,
         paint: Paint()..color = const Color(0xffffbc63),
       )..addAll([
-          MoveEffect.by(
-            Vector2(0, 20),
-            InfiniteEffectController(ZigzagEffectController(period: 8 / 7)),
-          ),
-          MoveEffect.by(
-            Vector2(10, 0),
-            InfiniteEffectController(ZigzagEffectController(period: 2 / 3)),
-          ),
-        ]),
+        MoveEffect.by(
+          Vector2(0, 20),
+          InfiniteEffectController(ZigzagEffectController(period: 8 / 7)),
+        ),
+        MoveEffect.by(
+          Vector2(10, 0),
+          InfiniteEffectController(ZigzagEffectController(period: 2 / 3)),
+        ),
+      ]),
     );
 
-    world.add(
+    add(
       RectangleComponent.square(
         position: Vector2(50, 0),
         size: 20,
         paint: Paint()..color = const Color(0xffbeff63),
       )..add(
-          MoveEffect.by(
-            Vector2(0, 20),
-            InfiniteEffectController(SineEffectController(period: 1)),
-          ),
+        MoveEffect.by(
+          Vector2(0, 20),
+          InfiniteEffectController(SineEffectController(period: 1)),
         ),
+      ),
     );
-    world.add(
+    add(
       RectangleComponent.square(
         position: Vector2(140, 0),
         size: 10,
         paint: Paint()..color = const Color(0xffb663ff),
       )..addAll([
-          MoveEffect.by(
-            Vector2(0, 20),
-            InfiniteEffectController(SineEffectController(period: 1))
-              ..advance(0.25),
-          ),
-          MoveEffect.by(
-            Vector2(10, 0),
-            InfiniteEffectController(SineEffectController(period: 1)),
-          ),
-        ]),
+        MoveEffect.by(
+          Vector2(0, 20),
+          InfiniteEffectController(SineEffectController(period: 1))
+            ..advance(0.25),
+        ),
+        MoveEffect.by(
+          Vector2(10, 0),
+          InfiniteEffectController(SineEffectController(period: 1)),
+        ),
+      ]),
     );
   }
 }

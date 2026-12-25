@@ -17,49 +17,53 @@ extension FlameGameExtension on Component {
   /// returned future to resolve.
   Future<void> ensureAdd(Component component) async {
     await add(component);
-    await (component.findGame()! as FlameGame).ready();
+    await component.findGame()!.ready();
   }
 
   /// Makes sure that the [components] are added to the tree if you wait for the
   /// returned future to resolve.
   Future<void> ensureAddAll(Iterable<Component> components) async {
     await addAll(components);
-    await (components.first.findGame()! as FlameGame).ready();
+    await components.first.findGame()!.ready();
   }
 
   /// Makes sure that the [component] is removed from the tree if you wait for
   /// the returned future to resolve.
   Future<void> ensureRemove(Component component) async {
     remove(component);
-    await (component.findGame()! as FlameGame).ready();
+    await component.findGame()!.ready();
   }
 
   /// Makes sure that the [components] are removed from the tree if you wait for
   /// the returned future to resolve.
   Future<void> ensureRemoveAll(Iterable<Component> components) async {
     removeAll(components);
-    await (components.first.findGame()! as FlameGame).ready();
+    await components.first.findGame()!.ready();
   }
 }
 
 typedef GameCreateFunction<T extends Game> = T Function();
 typedef VerifyFunction<T extends Game> = dynamic Function(T);
 
-typedef GameWidgetCreateFunction<T extends Game> = GameWidget<T> Function(
-  T game,
-);
-typedef WidgetVerifyFunction<T extends Game> = Future<void> Function(
-  T,
-  WidgetTester,
-);
-typedef WidgetSetupFunction<T extends Game> = Future<void> Function(
-  T,
-  WidgetTester,
-);
-typedef PumpWidgetFunction<T extends Game> = Future<void> Function(
-  GameWidget<T>,
-  WidgetTester tester,
-);
+typedef GameWidgetCreateFunction<T extends Game> =
+    GameWidget<T> Function(
+      T game,
+    );
+typedef WidgetVerifyFunction<T extends Game> =
+    Future<void> Function(
+      T,
+      WidgetTester,
+    );
+typedef WidgetSetupFunction<T extends Game> =
+    Future<void> Function(
+      T,
+      WidgetTester,
+    );
+typedef PumpWidgetFunction<T extends Game> =
+    Future<void> Function(
+      GameWidget<T>,
+      WidgetTester tester,
+    );
 
 /// Customize this class with your specific Game type [T] and a custom
 /// provider `() -> T`, plus some additional configurations including a game
@@ -120,7 +124,8 @@ class GameTester<T extends Game> {
           final gameWidget =
               createGameWidget?.call(game) ?? GameWidget(game: game);
 
-          final pump = pumpWidget ??
+          final pump =
+              pumpWidget ??
               (GameWidget<T> pumpWidget, WidgetTester tester) =>
                   tester.pumpWidget(pumpWidget);
 
